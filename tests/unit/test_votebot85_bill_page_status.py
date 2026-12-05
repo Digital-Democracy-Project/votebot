@@ -139,6 +139,23 @@ class TestTitlesAndOrdinaryWordsAreNotLegislators:
         await agent._prefetch_bill_info("But this page says it passed the Senate", PAGE, history)
         agent.bill_votes.find_legislator_in_votes.assert_not_called()
 
+    async def test_the_pages_own_identifier_in_the_message_is_not_a_legislator(self):
+        # "HJR" is not on the extractor's stop list (the way "HR" is), so unless the page's id is taken out of the text
+        # first, "What about HJR 12?" reads "HJR" as a person. Review of PR #107.
+        agent = _agent()
+        page = PageContext(type="bill", id="HJR 12", jurisdiction="US", session="119")
+        await agent._prefetch_bill_info("What about HJR 12?", page, None)
+        assert _asked_bill(agent) == "HJR 12"
+        agent.bill_votes.find_legislator_in_votes.assert_not_called()
+
+    def test_without_page_bill_names_takes_out_the_title_and_the_identifier_case_insensitively(self):
+        page = PageContext(type="bill", id="HJR 12", title=TITLE, jurisdiction="US", session="119")
+        out = VoteBotAgent._without_page_bill_names(f"What about hjr 12, the {TITLE.upper()}, today?", page)
+        # the whole identifier and the whole title are gone ("HJR" and "12", every word of the title), the rest stays
+        assert " ".join(out.split()) == "What about , the , today?"
+        # not a bill page: the text is returned as it was
+        assert VoteBotAgent._without_page_bill_names("What about HJR 12?", PageContext(type="general")) == "What about HJR 12?"
+
     @pytest.mark.parametrize("text", ["Yeah", "Yeah, that sounds right.", "Which one?", "However it went.", "Okay."])
     def test_a_lone_capitalised_word_that_starts_a_sentence_is_not_a_name(self, text):
         assert VoteBotAgent.__new__(VoteBotAgent)._extract_legislator_name(text) is None
