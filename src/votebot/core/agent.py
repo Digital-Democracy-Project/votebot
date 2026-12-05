@@ -1936,9 +1936,18 @@ class VoteBotAgent:
         # On bill pages, status/action queries should always use live data
         # even without a bill identifier in the message (e.g., "what's the latest action on this bill?")
         is_bill_page_status_query = False
+        is_bill_page_followup = False
         if page_context and page_context.type == "bill":
             status_keywords = ["status", "action", "latest", "passed", "failed", "where is", "what happened"]
             is_bill_page_status_query = any(kw in message_lower for kw in status_keywords)
+            # A follow-up in a status or votes conversation on a bill page ("and the House?", "who voted no?") has
+            # none of those words itself, but it is still about the page's bill and must read api-v3 again, not
+            # only retrieval (VOTEBOT-85). Only the two latest USER turns count: bot answers list other bills.
+            if conversation_history:
+                recent_user = [m for m in conversation_history if m.get("role") == "user"][-2:]
+                is_bill_page_followup = any(
+                    kw in (m.get("content") or "").lower() for m in recent_user for kw in status_keywords + vote_keywords
+                )
 
         # Conversational follow-up: when current message lacks a bill identifier,
         # scan USER messages in conversation history. Bot messages are excluded —
@@ -1968,6 +1977,7 @@ class VoteBotAgent:
             is_vote_query or  # Always for vote queries
             has_bill_identifier or  # Always when a specific bill number is mentioned
             is_bill_page_status_query or  # Always for status queries on bill pages
+            is_bill_page_followup or  # A follow-up in a status/votes conversation on a bill page
             has_bill_in_history or  # Conversational follow-up referencing earlier user-mentioned bill
             (rag_confidence < very_low_threshold and is_bill_inquiry)  # Low confidence + bill inquiry
         )
@@ -1980,6 +1990,7 @@ class VoteBotAgent:
                 is_vote_query=is_vote_query,
                 has_bill_identifier=has_bill_identifier,
                 is_bill_page_status_query=is_bill_page_status_query,
+                is_bill_page_followup=is_bill_page_followup,
                 has_bill_in_history=has_bill_in_history,
                 is_bill_inquiry=is_bill_inquiry,
             )
@@ -2090,10 +2101,26 @@ class VoteBotAgent:
         bill_identifier = None
         jurisdiction = None
 
+        # On a bill page the page says which bill it is (VOTEBOT-85): its identifier and jurisdiction are used, and the
+        # message is never searched for a bill. The widget's "Status & votes" button words its message with the page
+        # TITLE ("... for Epstein Files Transparency Act?"), and a Pinecone search on that found another bill with the
+        # same title (HR4405 for the page's HR 185). Searching for a bill only makes sense when the user is NOT on that
+        # bill's page (methods 1 to 3 below); a bill named in the message on a bill page is answered from the page's.
+        on_bill_page = bool(page_context and page_context.type == "bill" and page_context.id)
+        if on_bill_page:
+            bill_identifier = page_context.id
+            if page_context.jurisdiction:
+                jurisdiction = page_context.jurisdiction
+            logger.info(
+                "On a bill page; using page_context.id for pre-fetch",
+                bill_identifier=bill_identifier,
+                jurisdiction=jurisdiction,
+            )
+
         # Method 1: Extract bill identifier from message via regex
         message_lower = message.lower()
         bill_pattern = r'\b(hb|sb|hr|s|hj|sj|hcr|scr|hjr|sjr)\s*(\d+)'
-        match = re.search(bill_pattern, message_lower)
+        match = None if on_bill_page else re.search(bill_pattern, message_lower)
 
         if match:
             bill_type = match.group(1).upper()
@@ -2124,16 +2151,7 @@ class VoteBotAgent:
                     )
                     break
 
-        # Method 4: Fall back to page_context.id when on a bill page
-        # This handles "how did X vote on this?" where "this" refers to the current bill
-        if not bill_identifier and page_context and page_context.type == "bill" and page_context.id:
-            bill_identifier = page_context.id
-            logger.info(
-                "Using page_context.id as bill identifier for pre-fetch",
-                bill_identifier=bill_identifier,
-            )
-
-        # Method 5: Webflow CMS via slug. When we're on a bill page, CMS is
+        # Webflow CMS via slug (legacy index). When we're on a bill page, CMS is
         # the authoritative source for identifier, jurisdiction, AND session-
         # code (e.g. FL "2026D" — current-year inference would 404 these).
         # Always run when on a bill page with a slug; Methods 1-3 still win
@@ -2230,13 +2248,16 @@ class VoteBotAgent:
                     # Legislator pages: name is in page context
                     legislator_name = page_context.title
                 else:
-                    # Other page types: extract name from message text
-                    legislator_name = self._extract_legislator_name(message)
+                    # Other page types: extract name from message text. The page's own bill title and identifier are
+                    # taken out first: "Epstein Files Transparency" is not a legislator (VOTEBOT-85).
+                    legislator_name = self._extract_legislator_name(self._without_page_bill_names(message, page_context))
                     # Fall back to conversation history for pronoun resolution ("she", "he")
                     if not legislator_name and conversation_history:
                         for msg in reversed(conversation_history[-6:]):
                             if msg.get("role") == "user":
-                                legislator_name = self._extract_legislator_name(msg.get("content", ""))
+                                legislator_name = self._extract_legislator_name(
+                                    self._without_page_bill_names(msg.get("content", ""), page_context)
+                                )
                                 if legislator_name:
                                     break
 
@@ -2266,11 +2287,15 @@ class VoteBotAgent:
                                 bill=bill_identifier,
                             )
                         else:
+                            # VOTEBOT-85: this used to say the bill "may not have had a recorded vote yet", which steered
+                            # the model to "no vote" on a bill whose votes are listed right below. A name that matches no
+                            # voter says nothing about the bill's votes.
                             legislator_vote_context = (
                                 f"## SPECIFIC VOTE LOOKUP RESULT\n\n"
-                                f"**{legislator_name}** was NOT found in the vote records "
-                                f"for **{result.bill_identifier}** in OpenStates. They may not have voted "
-                                f"on this bill, or the bill may not have had a recorded vote yet.\n\n"
+                                f"No voter named **{legislator_name}** could be matched in the recorded votes for "
+                                f"**{result.bill_identifier}**. That says nothing about whether the bill has votes: "
+                                f"the actions and votes listed below are the authoritative OpenStates record, so "
+                                f"answer the question from them.\n\n"
                             )
                             logger.info(
                                 "Legislator not found in bill votes during pre-fetch",
@@ -2741,6 +2766,16 @@ class VoteBotAgent:
             logger.error("Error verifying legislator vote", error=str(e))
             return ""
 
+    @staticmethod
+    def _without_page_bill_names(text: str, page_context: PageContext | None) -> str:
+        """`text` with the bill page's own title and identifier taken out, so neither can be read as a person's name."""
+        if not (page_context and page_context.type == "bill"):
+            return text
+        for name in (getattr(page_context, "title", None), page_context.id):
+            if name:
+                text = re.sub(re.escape(name), " ", text, flags=re.IGNORECASE)
+        return text
+
     def _extract_legislator_name(self, text: str) -> str | None:
         """
         Extract a potential legislator name from text.
@@ -2799,10 +2834,15 @@ class VoteBotAgent:
             "has", "have", "had", "was", "were", "are", "been", "being",
             "however", "therefore", "furthermore", "additionally", "currently",
             "also", "based", "please", "note", "here", "possible", "reasons",
+            # VOTEBOT-85: "But this page says it passed the Senate" looked up a legislator called "Senate"
+            "senate", "house", "congress", "assembly", "legislature", "committee", "governor", "president",
         }
 
         words = text.split()
-        name_parts = []
+        sentence_end = (".", "?", "!", ":")
+        runs: list[tuple[list[str], bool]] = []  # (the capitalised words, whether the run starts a sentence)
+        name_parts: list[str] = []
+        starts_sentence = False
 
         for i, word in enumerate(words):
             # Clean the word
@@ -2813,13 +2853,26 @@ class VoteBotAgent:
                 clean_word[0].isupper() and
                 clean_word.lower() not in common_words and
                 clean_word.isalpha()):
+                if name_parts and words[i - 1].endswith(sentence_end):
+                    runs.append((name_parts, starts_sentence))  # a sentence ended: the next word starts a new run
+                    name_parts = []
+                if not name_parts:
+                    starts_sentence = i == 0 or words[i - 1].endswith(sentence_end)
                 name_parts.append(clean_word)
             elif name_parts:
                 # If we had name parts and hit a non-name, stop
-                break
-
+                runs.append((name_parts, starts_sentence))
+                name_parts = []
         if name_parts:
-            return " ".join(name_parts)
+            runs.append((name_parts, starts_sentence))
+
+        # A lone capitalized word that only starts a sentence is grammar, not a name ("Yeah", "Which", "However"):
+        # VOTEBOT-85 saw "Yeah" and "Which" looked up as legislators. Two or more words, or a word inside a
+        # sentence, still count; the first run that qualifies is the candidate.
+        for parts, at_start in runs:
+            if len(parts) == 1 and at_start:
+                continue
+            return " ".join(parts)
 
         return None
 
