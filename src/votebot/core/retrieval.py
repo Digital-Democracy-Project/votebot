@@ -115,6 +115,12 @@ def diff_scope_note(shown) -> str:
     )
 
 
+# VOTEBOT-30: the number of a bill identifier: digits and, when it ends the number, one letter ("5601E" in Florida special
+# sessions, "2F" in "SJR 2F"). A letter that starts a word is not a suffix ("12th" is 12). The one pattern for every place
+# that reads a bill number from text (the pre-fetch, `_extract_bill_from_text`, `_extract_bill_from_query`).
+BILL_NUMBER_PATTERN = r"\d+(?:[A-Za-z](?![A-Za-z0-9]))?"
+
+
 @dataclass
 class ExtractedBillInfo:
     """Bill information extracted from query text."""
@@ -938,15 +944,15 @@ class RetrievalService:
 
         # Patterns to match bill identifiers
         # Pattern 1: Standard bill format (HB 363, SB 123, HR 1004, S 302, HJR 4210, SJR 100)
-        pattern1 = r'\b(H\.?J\.?R\.?|S\.?J\.?R\.?|H\.?C\.?R\.?|S\.?C\.?R\.?|H\.?B\.?|S\.?B\.?|H\.?R\.?|S\.?|H\.?J\.?|S\.?J\.?)\s*(\d+)\b'
+        pattern1 = r'\b(H\.?J\.?R\.?|S\.?J\.?R\.?|H\.?C\.?R\.?|S\.?C\.?R\.?|H\.?B\.?|S\.?B\.?|H\.?R\.?|S\.?|H\.?J\.?|S\.?J\.?)\s*(' + BILL_NUMBER_PATTERN + r')\b'
 
         # Pattern 2: Full names (House Bill 363, Senate Bill 123)
-        pattern2 = r'\b(house|senate)\s+(?:bill|resolution|joint\s+resolution)\s*(\d+)\b'
+        pattern2 = r'\b(house|senate)\s+(?:bill|resolution|joint\s+resolution)\s*(' + BILL_NUMBER_PATTERN + r')\b'
 
         match = re.search(pattern1, query, re.IGNORECASE)
         if match:
             prefix = match.group(1).replace(".", "").upper()
-            number = match.group(2)
+            number = match.group(2).upper()
             return ExtractedBillInfo(
                 bill_prefix=prefix,
                 bill_number=number,
@@ -956,7 +962,7 @@ class RetrievalService:
         match = re.search(pattern2, query, re.IGNORECASE)
         if match:
             chamber = match.group(1).lower()
-            number = match.group(2)
+            number = match.group(2).upper()
             prefix = "HB" if chamber == "house" else "SB"
             return ExtractedBillInfo(
                 bill_prefix=prefix,
