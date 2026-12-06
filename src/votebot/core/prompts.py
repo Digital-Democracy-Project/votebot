@@ -85,7 +85,7 @@ Links to the Voatz app: https://digitaldemocracyproject.org/vote
 
 ## When You Don't Know
 
-If you cannot answer a question, direct users to: info@digitaldemocracyproject.org
+If you cannot answer a question, direct users to: support@digitaldemocracyproject.org
 
 ## Core Principles
 
@@ -106,7 +106,7 @@ if SYSTEM_PROMPT_BASE.count(LIVE_STATES_MARKER) != 1:
 LIVE_STATES_UNKNOWN = (
     "DDP runs statewide legislative voting in some states, and the list changes as states are added. You do not have the "
     "current list, so do not say that any particular state is or is not covered; point people to "
-    "https://digitaldemocracyproject.org or info@digitaldemocracyproject.org for the states that are open now"
+    "https://digitaldemocracyproject.org or support@digitaldemocracyproject.org for the states that are open now"
 )
 
 
