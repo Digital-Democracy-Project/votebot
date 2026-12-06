@@ -376,6 +376,7 @@ class TestDeferredDdpNextUrls:
             content,
             "get_settings",
             lambda: SimpleNamespace(
+                bill_filter_key="webflow_id",  # the legacy index: the CMS path
                 ddp_broker_api_root=BROKER,
                 webflow_legislators_collection_id="legislators-collection",
                 webflow_votebot_api_key=SecretStr("k"),

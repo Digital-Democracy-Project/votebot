@@ -84,6 +84,26 @@ async def resolve_content(
             detail=f"Unable to parse DDP URL: {url}. Expected format: /bill/{{jurisdiction}}/{{session}}/{{gov_id}}, /legacy/bills/{{broker_id}}, /bills/{{slug}}, /legislators/{{slug}}, or /member-organizations/{{slug}}",
         )
 
+    # VOTEBOT-31: on the canonical-id index (the new deployment) there is no Webflow (WEBFLOW_* unset by design) and
+    # ddp-next has no organization page, so a legislator or organization URL cannot be resolved here. Say so (a client
+    # error, logged at info), instead of the unhandled 500 "Webflow collection not configured" it used to end in. The
+    # legacy index keeps the Webflow path below, and a legacy deployment missing its collection setting still fails
+    # loudly. The widget builds these page contexts by hand ({"type": "organization", "id": "<broker pk>"}).
+    if content_type in ("legislator", "organization") and settings.bill_filter_key == "ocd_bill_id":
+        logger.info(
+            "DDP URL not resolved: no resolver for this content type on the canonical-id index",
+            content_type=content_type,
+            slug=slug,
+        )
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                f"{content_type.capitalize()} pages are not resolved yet: this deployment has no Webflow collection "
+                f"and ddp-next has no {content_type} page to look up. Send the page context directly "
+                f'(for example {{"type": "{content_type}", "id": "<broker id>"}}).'
+            ),
+        )
+
     logger.info(
         "Resolving DDP content",
         content_type=content_type,
