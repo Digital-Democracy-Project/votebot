@@ -61,7 +61,7 @@ class TestBuildSystemPrompt:
         assert "digitaldemocracyproject.org/legislators/" not in prompt
         assert "Education Funding Act" not in prompt
         assert "Never write any other bill URL and never build one from a bill's name or number" in prompt
-        assert "https://digitaldemocracyproject.org/vote" in prompt  # the sign-up link is still there
+        assert "digitaldemocracyproject.org/vote" not in prompt  # VOTEBOT-76: the /vote page is gone from the new site
         assert prompt.count("## Linking to Bills and Legislators") == 1  # the section was changed, not duplicated
 
     def test_the_link_examples_appear_once_in_the_base_prompt_and_the_swap_replaces_exactly_them(self):
