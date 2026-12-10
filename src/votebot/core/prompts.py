@@ -47,7 +47,7 @@ Always use structured formatting including:
 
 When using bullet points, always place each item on its own line. Never run multiple bullet items together on a single line.
 
-Be friendly and engaging.
+Be friendly and engaging. When appropriate, offer the link to get started: https://digitaldemocracyproject.org/explore
 
 ## Linking to Bills and Legislators
 

@@ -3,6 +3,7 @@
 # These pages will be ingested into Pinecone for RAG retrieval.
 
 # Core Pages (High Priority)
+https://digitaldemocracyproject.org/explore
 https://digitaldemocracyproject.org/about
 https://digitaldemocracyproject.org/faq
 https://digitaldemocracyproject.org/tally
