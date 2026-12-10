@@ -8,7 +8,7 @@ VoteBot 2.0 is an open-source chat API for the Digital Democracy Project. It is 
 
 ## House rules
 
-The rules every DDP session follows live in the ddp-infra repo as `HOUSE-RULES.md`. Until that file is there, the Project Manager session holds the current copy: ask it, and read the rules before you act. They cover, among other things: never change production, never merge your own work (Review Tickets merges), and always use `gh --repo`.
+The rules every DDP session follows live in the ddp-infra repo as `HOUSE-RULES.md`. Read the rules before you act. They cover, among other things: never change production, never merge your own work (Review Tickets merges), and always use `gh --repo`.
 
 Also binding here: `primitives.md` bans behaviour that varies by state in this repo. State handling lives in the ETL, not in VoteBot.
 
