@@ -67,3 +67,25 @@ class TestTheRagDocumentsDoNotEither:
         text = (ROOT / "RAG training docs" / "website_pages.txt").read_text(encoding="utf-8")
         for page in ("/about", "/faq", "/tally", "/score"):
             assert f"https://digitaldemocracyproject.org{page}\n" in text
+
+
+EXPLORE = "https://digitaldemocracyproject.org/explore"
+
+
+class TestTheDefaultGetStartedLinkIsTheExplorePage:
+    """The owner's answer (relayed 2026-12-10): the default "get started" link points to the Explore page."""
+
+    @pytest.mark.parametrize("version_aware", [False, True])
+    def test_the_prompt_offers_the_explore_page_once_as_the_get_started_link(self, version_aware):
+        prompt = build_system_prompt(page_type="general", page_info={}, version_aware=version_aware)
+        assert f"offer the link to get started: {EXPLORE}\n" in prompt
+        assert prompt.count(EXPLORE) == 1
+        assert not VOTE_PAGE.search(prompt)
+
+    def test_the_instructions_document_gives_the_same_link(self):
+        text = (ROOT / "RAG training docs" / "VoteBot Agent Instructions.txt").read_text(encoding="utf-8")
+        assert f"offer the link to get started: {EXPLORE}" in text
+
+    def test_the_ingestion_list_names_the_explore_page(self):
+        text = (ROOT / "RAG training docs" / "website_pages.txt").read_text(encoding="utf-8")
+        assert f"{EXPLORE}\n" in text
