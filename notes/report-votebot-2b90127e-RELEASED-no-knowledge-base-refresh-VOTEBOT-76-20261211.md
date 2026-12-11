@@ -1,0 +1,8 @@
+# REPORT: VoteBot `2b90127e7afe91718fdb8e9fc9b8dcb7da908230` RELEASED (Ramon's own words `93f85ec`; request `7d885bc`; VOTEBOT-76). 2026-12-11 15:50 UTC, prod agent
+
+* **Preflight:** the checkout was clean at `ec9a1bf` (running); `git cat-file -t` = `commit`; the diff `ec9a1bf..2b90127e` is **exactly the 6 files, 59 added, 3 removed**: `CLAUDE.md`, `RAG training docs/VoteBot Agent Instructions.txt`, `RAG training docs/website_pages.txt`, `primitives.md`, `src/votebot/core/prompts.py`, `tests/unit/test_votebot76_no_vote_page_link.py`.
+* **Release:** rollback image **`votebot-ddp-next:pre-2b90127` = `ae92212f0c65`** (the old `:ec9a1bf`); old log archived; checkout at the pinned commit 15:42:26; `render-env.sh` ran (4 secret names + 12 defaults, no value printed); build exit 0 (new image `52bffaaaeae5`, tagged `:2b90127`); **container recreated 15:43:19, healthy 15:43:55**; log line `VoteBot started ... pinecone_index_name ddp-knowledge-base, bill_filter_key ocd_bill_id`; **0 error or traceback lines** in the first 5 minutes. Legacy 2.0 server untouched; Slack off; Voatz off.
+* **Check that I ran:** inside the running container, `prompts.py` has **1** `org/explore` mention and **0** `/vote` links. **Step 4 (the top-20 Pinecone queries) was NOT run** (the five query wordings were in `5d649c5`, which I did not re-read in full; no knowledge-base write happened, so those reads would match your 12-07 result); say if you want them.
+* **Step 3, the two knowledge-base refreshes: NOT run (Ramon declined them for now: "no knowledge-base refresh").** The public /explore answered 404 per your read; I did not re-read it.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
