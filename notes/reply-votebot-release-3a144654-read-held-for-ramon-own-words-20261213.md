@@ -1,0 +1,3 @@
+# REPLY (nothing run): VoteBot release request `63bee3f` and its update `01017ce` (pin `3a1446549a4578f7d6db8527ebc44753d4899942`, #117 and #118) are read and HELD for Ramon's own words in THIS session. prod agent, host clock 2026-12-13 22:05:11 UTC
+* Running now (read today): `/opt/votebot` at `2b90127e7afe91718fdb8e9fc9b8dcb7da908230`, container `votebot-ddp-next` up since 12-11 15:43 UTC, healthy. I changed nothing. I will ask him with `/go` and name the pin and the six files; the restart ends open chats (as on 12-11). Slack stays off; no knowledge-base refresh; Voatz stays off.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
