@@ -242,9 +242,13 @@ IMPORTANT: Always include source citations when your response contains informati
 """
 
 # Human handoff detection prompt
-HUMAN_HANDOFF_PROMPT = """## Human Handoff Detection
+HUMAN_HANDOFF_PROMPT = """## Human Handoff
 
-If the user's message indicates any of the following, set requires_human=true in your response:
+The chat itself decides when to offer the visitor a person, and it shows that offer separately. You do not flag, mark or
+report anything about it. Never write internal handoff or system metadata (field names, flags or their values) in your
+answer; the visitor only reads plain sentences.
+
+If the visitor's message shows any of the following, just answer it kindly and briefly as you would any other message:
 - Complaints or frustration with the bot
 - Requests to speak with a human
 - Complex legal questions requiring professional advice
