@@ -4,9 +4,9 @@ The model once ended a visible answer with a bare ``requires_human=true`` line (
 for it; this is the safety net on the reply itself.
 
 The rule is deliberately narrow: a WHOLE line (ignoring surrounding punctuation such as backticks, ``**``, ``>``, ``-``)
-that is exactly ``requires_human`` (or ``requires human``) with ``:`` or ``=`` and ``true``/``false``, or ``confidence``
-with ``:``/``=`` and a number. These are the response fields VoteBot really has (``ChatResponse.requires_human`` and
-``.confidence``). Nothing inside a sentence is ever touched, and every other byte of the reply passes through unchanged.
+that is exactly ``requires_human`` (or ``requires human``) with ``:`` or ``=`` and ``true``/``false``. That is the one
+field the model was ever told to write (``ChatResponse.requires_human``). Nothing inside a sentence is ever touched,
+and every other byte of the reply passes through unchanged.
 
 Streaming: ``ReplyFieldFilter`` works on one line at a time. Text goes out at once, except that a line whose start so far
 could still become one of those field lines is held until the line ends or stops looking like one (a few characters,
@@ -16,12 +16,12 @@ at most ``MAX_HOLD``). The first words of a reply are never delayed unless the r
 import re
 
 _FIELD_LINE = re.compile(
-    r"^\W*(?:requires[_ ]?human\s*[:=]\s*(?:true|false)|confidence\s*[:=]\s*(?:\d+(?:\.\d*)?|\.\d+))\W*$",
+    r"^\W*requires[_ ]?human\s*[:=]\s*(?:true|false)\W*$",
     re.IGNORECASE,
 )
 # A line start that could still grow into a field line: part of a name, or a whole name and then
 # only a separator and a partial value.
-_NAME_FORMS = ("requires_human", "requires human", "requireshuman", "confidence")
+_NAME_FORMS = ("requires_human", "requires human", "requireshuman")
 _AFTER_NAME = re.compile(r"^\s*(?:[:=]\s*[\w.]*\W*)?$")
 
 MAX_HOLD = 80  # a field line is short; never hold more than this many characters of one line

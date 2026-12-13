@@ -41,6 +41,10 @@ UNTOUCHED = [
     "He wrote: requires_human = true and left.",
     "Confidence in the estimate is moderate, about 0.8 by the sponsor's count.",
     "Confidence: high",
+    "confidence: 0.8",
+    "Confidence: 85",
+    "confidence=0.85",
+    "a\nConfidence: 0.9\nb",
     "requires_human=maybe",
     "requires_human",
     "requires human: please check",
@@ -63,8 +67,6 @@ LEAK_VARIANTS = [
     "- requires_human=true",
     "  requires_human=true  ",
     "requires_human=true.",
-    "confidence=0.85",
-    "Confidence: 0.9",
 ]
 
 
