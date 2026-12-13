@@ -1,0 +1,4 @@
+# RECORD OF RAMON'S OWN WORDS (pop-up in the prod agent's session, 2026-12-13, host clock about 22:10 UTC): VoteBot release at `3a1446549a4578f7d6db8527ebc44753d4899942` (#117 prompt fix and #118 reply filter; VOTEBOT-89, VOTEBOT-90)
+* Scope: update VoteBot from `2b90127e` to exactly `3a144654...` (6 files, as the dev's update `01017ce` measured), rebuild and restart of the VoteBot chat container as on 12-11; changes how production runs; no knowledge-base refresh, no settings, Slack off, Voatz off; rollback by retagging the saved old image; ends Tuesday 2026-12-15 00:00 UTC. His answer, verbatim: **"Yes, release now even if a chat is open"** (the option said: open chats end at the restart; I still check health and errors). Not covered: a live test question, any other commit.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
