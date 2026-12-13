@@ -18,6 +18,7 @@ from votebot.api.schemas.chat import (
 from votebot.config import Settings, get_settings
 from votebot.core.citations import chunks_used_by
 from votebot.core.prompts import build_system_prompt, format_retrieved_chunks
+from votebot.core.reply_filter import ReplyFieldFilter, filter_reply
 from votebot.core.retrieval import BILL_NUMBER_PATTERN, RetrievalResult, RetrievalService
 from votebot.services.bill_versions import current_version
 from votebot.services.broker_lookup import (
@@ -964,6 +965,9 @@ class VoteBotAgent:
                     results_count=len(tavily_results),
                 )
 
+        # Drop a line that is only an internal field assignment from the reply (VOTEBOT-90)
+        llm_response.content = filter_reply(llm_response.content)
+
         # Step 11: Extract citations from RAG
         citations = self._extract_citations(
             response=llm_response.content,
@@ -1237,6 +1241,7 @@ class VoteBotAgent:
 
         # Step 6: Stream response (with OpenAI web search if enabled)
         full_response = ""
+        reply_filter = ReplyFieldFilter()  # holds back only a line that starts like an internal field (VOTEBOT-90)
         web_search_used_in_stream = False
         timings.mark("model_call_start")  # everything before this is the wait before the model is even asked
         async for chunk in self.llm.stream(
@@ -1244,13 +1249,18 @@ class VoteBotAgent:
             system_prompt=system_prompt,
             enable_web_search=enable_web_search,
         ):
-            full_response += chunk.text
-            if chunk.text:
+            visible = reply_filter.feed(chunk.text)
+            if chunk.done:
+                visible += reply_filter.flush()
+            full_response += visible
+            if visible:
                 timings.mark("first_token")  # the first text as the agent hands it on; the socket send follows at once
             if chunk.web_search_used:
                 web_search_used_in_stream = True
 
             if chunk.done:
+                if visible:
+                    yield StreamChunkData(text=visible, done=False)
                 # Extract citations from full response
                 citations = self._extract_citations(
                     response=full_response,
@@ -1348,8 +1358,8 @@ class VoteBotAgent:
                     model_call_start_ms=timings.get_mark("model_call_start"),
                     phase_ms=timings.phases_ms,
                 )
-            else:
-                yield StreamChunkData(text=chunk.text, done=False)
+            elif visible or not chunk.text:  # an empty chunk still passes as before; held text waits
+                yield StreamChunkData(text=visible, done=False)
 
     def _build_messages(
         self,
