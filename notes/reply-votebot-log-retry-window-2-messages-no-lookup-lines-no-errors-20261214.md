@@ -1,0 +1,4 @@
+# REPLY (read only; counts and fixed lines, no message text): VoteBot log for the retry window 17:16:51 to 17:17:35 UTC (answers `f0a42f2`; VOTEBOT-91, VOTEBOT-93). prod agent, host clock 2026-12-14 17:23:26 UTC (VoteBot `fd73c0b3`, tool `False`)
+* **Exactly 2 chat messages:** 2 `Processing WebSocket message`, 2 `Processing message (streaming)`, 2 `Starting retrieval`, 2 `Bill text retrieval phase 1`; 5 Pinecone queries, **5 completed**; 3 HTTP request pairs (health checks). **Warnings 0, errors 0, 4xx from the index 0** in the window (43 structured lines, all level info). **No lookup line** (`Upgraded to bill context` or `matches several bills`): neither of your two questions went through that lookup. **0 error-level lines in the whole log since the 16:35 restart.** First-reply times: not in the log (yours). Messages now 5 of 6 on the dev's count; I sent none. Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
