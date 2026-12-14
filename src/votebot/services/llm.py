@@ -14,6 +14,13 @@ from openai import AsyncOpenAI
 from tenacity import retry, stop_after_attempt, wait_exponential
 
 from votebot.config import Settings, get_settings
+from votebot.services.bill_tool import (
+    MAX_CALLS_PER_ROUND,
+    MAX_TOOL_ROUNDS,
+    TOOL_NAME,
+    TOOL_SCHEMA,
+    BillTool,
+)
 
 if TYPE_CHECKING:
     from votebot.services.bill_votes import BillVotesService
@@ -559,11 +566,13 @@ class LLMService:
         max_tokens: int | None = None,
         temperature: float | None = None,
         enable_web_search: bool = False,
+        bill_tool: BillTool | None = None,
     ) -> AsyncIterator[StreamChunk]:
         """
         Stream a completion from the LLM.
 
-        Uses Responses API when web search is enabled, Chat Completions otherwise.
+        Uses Responses API when web search is enabled, Chat Completions otherwise. With `bill_tool` (given only when
+        `streaming_bill_tool_enabled` is on, and ignored when it is off) it uses the Responses API and offers `get_bill`.
 
         Args:
             messages: List of message dicts with 'role' and 'content'
@@ -571,10 +580,18 @@ class LLMService:
             max_tokens: Override default max tokens
             temperature: Override default temperature
             enable_web_search: Enable OpenAI web search tool
+            bill_tool: the one get_bill tool (VOTEBOT-93)
 
         Yields:
             StreamChunk objects with text fragments
         """
+        if bill_tool is not None and self.settings.streaming_bill_tool_enabled:
+            async for chunk in self._stream_with_bill_tool(
+                bill_tool, messages, system_prompt, max_tokens, temperature, enable_web_search
+            ):
+                yield chunk
+            return
+
         # Use Responses API for web search streaming
         if enable_web_search:
             async for chunk in self._stream_with_responses_api(
@@ -618,25 +635,10 @@ class LLMService:
                     yield StreamChunk(text="", done=True)
                     break
 
-    async def _stream_with_responses_api(
-        self,
-        messages: list[dict],
-        system_prompt: str | None = None,
-        max_tokens: int | None = None,
-        temperature: float | None = None,
-    ) -> AsyncIterator[StreamChunk]:
-        """
-        Stream using Responses API with web search enabled.
-
-        Args:
-            messages: List of message dicts
-            system_prompt: Optional system prompt
-            max_tokens: Override max tokens
-            temperature: Override temperature
-
-        Yields:
-            StreamChunk objects
-        """
+    @staticmethod
+    def _responses_input(messages: list[dict], system_prompt: str | None) -> tuple[str, str]:
+        """The Responses API streaming input: the last user message, and the instructions (the system prompt plus
+        the earlier turns folded in). One place for both streaming variants."""
         # Build input from messages (get the last user message)
         user_message = ""
         for msg in reversed(messages):
@@ -658,6 +660,128 @@ class LLMService:
         instructions = system_prompt or ""
         if conversation_context:
             instructions = f"{instructions}\n\nPrevious conversation:\n{conversation_context}"
+        return user_message, instructions
+
+    async def _stream_with_bill_tool(
+        self,
+        bill_tool: BillTool,
+        messages: list[dict],
+        system_prompt: str | None,
+        max_tokens: int | None,
+        temperature: float | None,
+        enable_web_search: bool,
+    ) -> AsyncIterator[StreamChunk]:
+        """Stream through the Responses API offering the one `get_bill` tool (VOTEBOT-93; switch on only).
+
+        Text goes out as it arrives, so a reply that calls no tool starts as fast as before. When a round ends in a
+        `get_bill` call, the tool runs (at most `MAX_CALLS_PER_ROUND`, each under `TOOL_TIMEOUT_SECONDS`) and its output
+        goes back in a new round, at most `MAX_TOOL_ROUNDS` times; the round after the last is asked without the
+        tool, so it must answer. If the lookup itself fails or times out, or the stream breaks, before any text has
+        gone out, the whole answer is given by today's path (the pre-fetched context in the prompt), unchanged.
+        """
+        user_message, instructions = self._responses_input(messages, system_prompt)
+        web_search_tools: list[dict] = [{"type": "web_search_preview"}] if enable_web_search else []
+        emitted = False
+        web_search_used = False
+        previous_response_id: str | None = None
+        pending_outputs: list[dict] = []
+        logger.info("Starting OpenAI stream with the get_bill tool (Responses API)", model=self.model)
+
+        for round_no in range(MAX_TOOL_ROUNDS + 1):
+            tools = ([TOOL_SCHEMA] if round_no < MAX_TOOL_ROUNDS else []) + web_search_tools
+            params: dict[str, Any] = {
+                "model": self.model,
+                "input": pending_outputs if round_no else user_message,
+                "instructions": instructions if instructions else None,
+                "max_output_tokens": max_tokens or self.max_tokens,
+                "temperature": temperature or self.temperature,
+            }
+            if tools:
+                params["tools"] = tools
+            if previous_response_id:
+                params["previous_response_id"] = previous_response_id
+
+            function_calls: list[dict] = []
+            finished = False
+            try:
+                async with self.client.responses.stream(**params) as stream:
+                    async for event in stream:
+                        event_type = getattr(event, "type", "")
+                        if event_type == "response.output_text.delta":
+                            if getattr(event, "delta", None):
+                                emitted = True
+                                yield StreamChunk(text=event.delta, done=False)
+                        elif "web_search" in event_type:
+                            web_search_used = True
+                        elif event_type in ("response.completed", "response.incomplete"):
+                            finished = True  # incomplete = the model stopped at its token limit: the text so far is the answer
+                            previous_response_id = getattr(event.response, "id", None)
+                            function_calls = self._extract_function_calls(event.response)
+                            break
+                        elif event_type in ("response.failed", "error"):
+                            raise RuntimeError(f"model stream reported {event_type}")
+                    if not finished:
+                        raise RuntimeError("model stream ended without a final event")
+            except Exception as e:  # noqa: BLE001
+                logger.error("Streaming with the get_bill tool failed", error_type=type(e).__name__, emitted=emitted)
+                if emitted:
+                    yield StreamChunk(text="", done=True, web_search_used=web_search_used)
+                    return
+                async for chunk in self.stream(
+                    messages=messages, system_prompt=system_prompt, max_tokens=max_tokens,
+                    temperature=temperature, enable_web_search=enable_web_search,
+                ):
+                    yield chunk
+                return
+
+            if not function_calls or round_no >= MAX_TOOL_ROUNDS or not previous_response_id:
+                yield StreamChunk(text="", done=True, web_search_used=web_search_used)
+                return
+
+            pending_outputs = []
+            lookup_failed = False
+            for index, call in enumerate(function_calls):
+                if call["name"] != TOOL_NAME:
+                    text = "That tool does not exist."
+                elif index >= MAX_CALLS_PER_ROUND:
+                    text = "Too many lookups in one step; use the ones already returned."
+                else:
+                    outcome = await bill_tool.run(call["arguments"])
+                    text = outcome.text
+                    lookup_failed = lookup_failed or not outcome.ok
+                pending_outputs.append({"type": "function_call_output", "call_id": call["call_id"], "output": text})
+
+            if lookup_failed and not emitted:
+                logger.warning("get_bill lookup failed; answering from the pre-fetched context")
+                async for chunk in self.stream(
+                    messages=messages, system_prompt=system_prompt, max_tokens=max_tokens,
+                    temperature=temperature, enable_web_search=enable_web_search,
+                ):
+                    yield chunk
+                return
+
+        yield StreamChunk(text="", done=True, web_search_used=web_search_used)
+
+    async def _stream_with_responses_api(
+        self,
+        messages: list[dict],
+        system_prompt: str | None = None,
+        max_tokens: int | None = None,
+        temperature: float | None = None,
+    ) -> AsyncIterator[StreamChunk]:
+        """
+        Stream using Responses API with web search enabled.
+
+        Args:
+            messages: List of message dicts
+            system_prompt: Optional system prompt
+            max_tokens: Override max tokens
+            temperature: Override temperature
+
+        Yields:
+            StreamChunk objects
+        """
+        user_message, instructions = self._responses_input(messages, system_prompt)
 
         logger.info(
             "Starting OpenAI stream with web search (Responses API)",

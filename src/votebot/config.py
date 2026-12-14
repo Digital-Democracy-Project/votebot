@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     bill_votes_tool_enabled: bool = True
     bill_votes_rag_confidence_threshold: float = 0.4  # Enable tool when RAG confidence is low
 
+    # The one get_bill tool the model may call itself in the streaming chat (VOTEBOT-93). OFF by default: with it off the
+    # streaming chat is exactly as before. The code pre-fetch stays on either way.
+    streaming_bill_tool_enabled: bool = False
+
     # Webflow CMS runtime lookup for org positions
     webflow_org_lookup_enabled: bool = True
 
