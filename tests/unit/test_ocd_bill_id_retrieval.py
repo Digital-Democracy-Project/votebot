@@ -202,7 +202,8 @@ class TestRetrieveOnCanonicalIndex:
         result = await svc.retrieve("What does Florida HB 363 do?", PageContext(type="general"))
 
         lookup = next(f for f in calls if f and "gov_id" in f)
-        assert lookup == {"document_type": "bill-text", "gov_id": "HB 363", "jurisdiction": "FL"}
+        # VOTEBOT-91: matches the stored id with or without the space
+        assert lookup == {"document_type": "bill-text", "gov_id": {"$in": ["HB 363", "HB363", "H 363", "H363"]}, "jurisdiction": "FL"}
         assert result.filters_applied == {"ocd_bill_id": BILL}
         assert result.chunks
 

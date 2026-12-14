@@ -1,0 +1,2127 @@
+{
+ "_meta": "recorded on origin/main 3a14465 before VOTEBOT-91",
+ "rows": {
+  "A.B. 12": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "AB 12": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "AB12": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "ACR 1": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "AR HB1011": {
+   "agent": [
+    "HB1011",
+    "AR"
+   ],
+   "intent": "bill",
+   "prefetch": "HB1011",
+   "retrieval": [
+    "HB",
+    "1011",
+    "ar"
+   ],
+   "trigger": true
+  },
+  "AZ HB2001": {
+   "agent": [
+    "HB2001",
+    "AZ"
+   ],
+   "intent": "bill",
+   "prefetch": "HB2001",
+   "retrieval": [
+    "HB",
+    "2001",
+    "az"
+   ],
+   "trigger": true
+  },
+  "Arizona HCR 2001": {
+   "agent": [
+    "HCR2001",
+    "AZ"
+   ],
+   "intent": "bill",
+   "prefetch": "HCR2001",
+   "retrieval": [
+    "HCR",
+    "2001",
+    "az"
+   ],
+   "trigger": true
+  },
+  "Arizona HJR 2001": {
+   "agent": [
+    "HJR2001",
+    "AZ"
+   ],
+   "intent": "bill",
+   "prefetch": "HJR2001",
+   "retrieval": [
+    "HJR",
+    "2001",
+    "az"
+   ],
+   "trigger": true
+  },
+  "Arizona SB1001": {
+   "agent": [
+    "SB1001",
+    "AZ"
+   ],
+   "intent": "bill",
+   "prefetch": "SB1001",
+   "retrieval": [
+    "SB",
+    "1001",
+    "az"
+   ],
+   "trigger": true
+  },
+  "Arizona SCM 1001": {
+   "agent": [
+    null,
+    "AZ"
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "Arkansas SB3": {
+   "agent": [
+    "SB3",
+    "AR"
+   ],
+   "intent": "bill",
+   "prefetch": "SB3",
+   "retrieval": [
+    "SB",
+    "3",
+    "ar"
+   ],
+   "trigger": true
+  },
+  "Assembly Bill 12": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "Assembly Bill 12 California": {
+   "agent": [
+    null,
+    "CA"
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "Assembly Bill 12 in Nevada": {
+   "agent": [
+    null,
+    "NV"
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "Assembly Concurrent Resolution 1 California": {
+   "agent": [
+    null,
+    "CA"
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "Assembly Concurrent Resolution 2": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "Assembly Joint Resolution 1 Nevada": {
+   "agent": [
+    null,
+    "NV"
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "Assembly Joint Resolution 4": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "CA AB 1": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "CA ACR 1": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "CA SB 11": {
+   "agent": [
+    "SB11",
+    "CA"
+   ],
+   "intent": "bill",
+   "prefetch": "SB11",
+   "retrieval": [
+    "SB",
+    "11",
+    "ca"
+   ],
+   "trigger": true
+  },
+  "Can you explain H. 3001?": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "FL HB 1": {
+   "agent": [
+    "HB1",
+    "FL"
+   ],
+   "intent": "bill",
+   "prefetch": "HB1",
+   "retrieval": [
+    "HB",
+    "1",
+    "fl"
+   ],
+   "trigger": true
+  },
+  "FL SB 12": {
+   "agent": [
+    "SB12",
+    "FL"
+   ],
+   "intent": "bill",
+   "prefetch": "SB12",
+   "retrieval": [
+    "SB",
+    "12",
+    "fl"
+   ],
+   "trigger": true
+  },
+  "H 3001": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "H. 3001": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "H. 3001 in South Carolina": {
+   "agent": [
+    null,
+    "SC"
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "H.B. 1": {
+   "agent": [
+    "HB1",
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": [
+    "HB",
+    "1",
+    null
+   ],
+   "trigger": false
+  },
+  "H.J.R. 3": {
+   "agent": [
+    "HJR3",
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": [
+    "HJR",
+    "3",
+    null
+   ],
+   "trigger": false
+  },
+  "H.R. 1004": {
+   "agent": [
+    "HR1004",
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": [
+    "HR",
+    "1004",
+    null
+   ],
+   "trigger": false
+  },
+  "HB": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "HB 1": {
+   "agent": [
+    "HB1",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HB1",
+   "retrieval": [
+    "HB",
+    "1",
+    null
+   ],
+   "trigger": true
+  },
+  "HB 5601E": {
+   "agent": [
+    "HB5601E",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HB5601E",
+   "retrieval": [
+    "HB",
+    "5601E",
+    null
+   ],
+   "trigger": true
+  },
+  "HB abc": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "HB1": {
+   "agent": [
+    "HB1",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HB1",
+   "retrieval": [
+    "HB",
+    "1",
+    null
+   ],
+   "trigger": true
+  },
+  "HCR 5": {
+   "agent": [
+    "HCR5",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HCR5",
+   "retrieval": [
+    "HCR",
+    "5",
+    null
+   ],
+   "trigger": true
+  },
+  "HCR 7": {
+   "agent": [
+    "HCR7",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HCR7",
+   "retrieval": [
+    "HCR",
+    "7",
+    null
+   ],
+   "trigger": true
+  },
+  "HJ 1": {
+   "agent": [
+    "HJ1",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HJ1",
+   "retrieval": [
+    "HJ",
+    "1",
+    null
+   ],
+   "trigger": true
+  },
+  "HJM 4001": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "HJR 1": {
+   "agent": [
+    "HJR1",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HJR1",
+   "retrieval": [
+    "HJR",
+    "1",
+    null
+   ],
+   "trigger": true
+  },
+  "HJR 4210": {
+   "agent": [
+    "HJR4210",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HJR4210",
+   "retrieval": [
+    "HJR",
+    "4210",
+    null
+   ],
+   "trigger": true
+  },
+  "HR 1004": {
+   "agent": [
+    "HR1004",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HR1004",
+   "retrieval": [
+    "HR",
+    "1004",
+    null
+   ],
+   "trigger": true
+  },
+  "Hi, what is HB 363?": {
+   "agent": [
+    "HB363",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HB363",
+   "retrieval": [
+    "HB",
+    "363",
+    null
+   ],
+   "trigger": true
+  },
+  "House Bill": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "House Bill 1": {
+   "agent": [
+    "HB1",
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": [
+    "HB",
+    "1",
+    null
+   ],
+   "trigger": false
+  },
+  "House Bill 3001 South Carolina": {
+   "agent": [
+    "HB3001",
+    "SC"
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": [
+    "HB",
+    "3001",
+    "sc"
+   ],
+   "trigger": false
+  },
+  "House Bill 5 and HB 7": {
+   "agent": [
+    "HB7",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HB7",
+   "retrieval": [
+    "HB",
+    "7",
+    null
+   ],
+   "trigger": true
+  },
+  "House Concurrent Resolution 7": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "House Joint 1 in Virginia": {
+   "agent": [
+    null,
+    "VA"
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "House Joint Memorial 3": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "House Joint Memorial 4001 Washington": {
+   "agent": [
+    null,
+    "WA"
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "House Joint Resolution 1": {
+   "agent": [
+    "HB1",
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": [
+    "HB",
+    "1",
+    null
+   ],
+   "trigger": false
+  },
+  "House Joint Resolution 1 in Missouri": {
+   "agent": [
+    "HB1",
+    "MO"
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": [
+    "HB",
+    "1",
+    "mo"
+   ],
+   "trigger": false
+  },
+  "House Resolution 5": {
+   "agent": [
+    "HB5",
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": [
+    "HB",
+    "5",
+    null
+   ],
+   "trigger": false
+  },
+  "I live in AR and want to know about it": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "IN HB 1001": {
+   "agent": [
+    "HB1001",
+    "IN"
+   ],
+   "intent": "bill",
+   "prefetch": "HB1001",
+   "retrieval": [
+    "HB",
+    "1001",
+    "in"
+   ],
+   "trigger": true
+  },
+  "IN HB 7089": {
+   "agent": [
+    "HB7089",
+    "IN"
+   ],
+   "intent": "bill",
+   "prefetch": "HB7089",
+   "retrieval": [
+    "HB",
+    "7089",
+    "in"
+   ],
+   "trigger": true
+  },
+  "Indiana SB 1": {
+   "agent": [
+    "SB1",
+    "IN"
+   ],
+   "intent": "bill",
+   "prefetch": "SB1",
+   "retrieval": [
+    "SB",
+    "1",
+    "in"
+   ],
+   "trigger": true
+  },
+  "Is HB 363 or HB 364 better?": {
+   "agent": [
+    "HB363",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HB363",
+   "retrieval": [
+    "HB",
+    "363",
+    null
+   ],
+   "trigger": true
+  },
+  "Is hb 5 ok or not": {
+   "agent": [
+    "HB5",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HB5",
+   "retrieval": [
+    "HB",
+    "5",
+    null
+   ],
+   "trigger": true
+  },
+  "LC 123": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "MO HB 123": {
+   "agent": [
+    "HB123",
+    "MO"
+   ],
+   "intent": "bill",
+   "prefetch": "HB123",
+   "retrieval": [
+    "HB",
+    "123",
+    "mo"
+   ],
+   "trigger": true
+  },
+  "MO HJR 1": {
+   "agent": [
+    "HJR1",
+    "MO"
+   ],
+   "intent": "bill",
+   "prefetch": "HJR1",
+   "retrieval": [
+    "HJR",
+    "1",
+    "mo"
+   ],
+   "trigger": true
+  },
+  "MT HB 5": {
+   "agent": [
+    "HB5",
+    "MT"
+   ],
+   "intent": "bill",
+   "prefetch": "HB5",
+   "retrieval": [
+    "HB",
+    "5",
+    "mt"
+   ],
+   "trigger": true
+  },
+  "MT SB 5": {
+   "agent": [
+    "SB5",
+    "MT"
+   ],
+   "intent": "bill",
+   "prefetch": "SB5",
+   "retrieval": [
+    "SB",
+    "5",
+    "mt"
+   ],
+   "trigger": true
+  },
+  "My ca is great, what is hb 5": {
+   "agent": [
+    "HB5",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HB5",
+   "retrieval": [
+    "HB",
+    "5",
+    "ca"
+   ],
+   "trigger": true
+  },
+  "NV AB 1": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "NV AB 12": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "NV AJR 1": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "NV SB 1": {
+   "agent": [
+    "SB1",
+    "NV"
+   ],
+   "intent": "bill",
+   "prefetch": "SB1",
+   "retrieval": [
+    "SB",
+    "1",
+    "nv"
+   ],
+   "trigger": true
+  },
+  "NV SJR 1": {
+   "agent": [
+    "SJR1",
+    "NV"
+   ],
+   "intent": "bill",
+   "prefetch": "SJR1",
+   "retrieval": [
+    "SJR",
+    "1",
+    "nv"
+   ],
+   "trigger": true
+  },
+  "S 1": {
+   "agent": [
+    "S1",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "S1",
+   "retrieval": [
+    "S",
+    "1",
+    null
+   ],
+   "trigger": true
+  },
+  "S 302": {
+   "agent": [
+    "S302",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "S302",
+   "retrieval": [
+    "S",
+    "302",
+    null
+   ],
+   "trigger": true
+  },
+  "S. 1": {
+   "agent": [
+    "S1",
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": [
+    "S",
+    "1",
+    null
+   ],
+   "trigger": false
+  },
+  "S.B. 7": {
+   "agent": [
+    "SB7",
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": [
+    "SB",
+    "7",
+    null
+   ],
+   "trigger": false
+  },
+  "S.C.R. 4": {
+   "agent": [
+    "SCR4",
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": [
+    "SCR",
+    "4",
+    null
+   ],
+   "trigger": false
+  },
+  "S1": {
+   "agent": [
+    "S1",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "S1",
+   "retrieval": [
+    "S",
+    "1",
+    null
+   ],
+   "trigger": true
+  },
+  "SB 1.5": {
+   "agent": [
+    "SB1",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "SB1",
+   "retrieval": [
+    "SB",
+    "1",
+    null
+   ],
+   "trigger": true
+  },
+  "SB 12": {
+   "agent": [
+    "SB12",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "SB12",
+   "retrieval": [
+    "SB",
+    "12",
+    null
+   ],
+   "trigger": true
+  },
+  "SC H 3001": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "SC H. 3001": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "SC S. 1": {
+   "agent": [
+    "S1",
+    "SC"
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": [
+    "S",
+    "1",
+    "sc"
+   ],
+   "trigger": false
+  },
+  "SCM 1001": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "SCR 1": {
+   "agent": [
+    "SCR1",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "SCR1",
+   "retrieval": [
+    "SCR",
+    "1",
+    null
+   ],
+   "trigger": true
+  },
+  "SJ 9": {
+   "agent": [
+    "SJ9",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "SJ9",
+   "retrieval": [
+    "SJ",
+    "9",
+    null
+   ],
+   "trigger": true
+  },
+  "SJR 1": {
+   "agent": [
+    "SJR1",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "SJR1",
+   "retrieval": [
+    "SJR",
+    "1",
+    null
+   ],
+   "trigger": true
+  },
+  "SJR 100": {
+   "agent": [
+    "SJR100",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "SJR100",
+   "retrieval": [
+    "SJR",
+    "100",
+    null
+   ],
+   "trigger": true
+  },
+  "SJR 2F": {
+   "agent": [
+    "SJR2F",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "SJR2F",
+   "retrieval": [
+    "SJR",
+    "2F",
+    null
+   ],
+   "trigger": true
+  },
+  "Section 5 of the bill": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "Senate Bill 1 South Carolina": {
+   "agent": [
+    "SB1",
+    "SC"
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": [
+    "SB",
+    "1",
+    "sc"
+   ],
+   "trigger": false
+  },
+  "Senate Bill 123": {
+   "agent": [
+    "SB123",
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": [
+    "SB",
+    "123",
+    null
+   ],
+   "trigger": false
+  },
+  "Senate Concurrent Memorial 2": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "Senate Concurrent Resolution 1": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "Senate Concurrent Resolution 9": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "Senate Joint Resolution 1": {
+   "agent": [
+    "SB1",
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": [
+    "SB",
+    "1",
+    null
+   ],
+   "trigger": false
+  },
+  "Senate Joint Resolution 1 Nevada": {
+   "agent": [
+    "SB1",
+    "NV"
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": [
+    "SB",
+    "1",
+    "nv"
+   ],
+   "trigger": false
+  },
+  "Senate Resolution 7": {
+   "agent": [
+    "SB7",
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": [
+    "SB",
+    "7",
+    null
+   ],
+   "trigger": false
+  },
+  "Show me HB 363": {
+   "agent": [
+    "HB363",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HB363",
+   "retrieval": [
+    "HB",
+    "363",
+    null
+   ],
+   "trigger": true
+  },
+  "TN HB 1": {
+   "agent": [
+    "HB1",
+    "TN"
+   ],
+   "intent": "bill",
+   "prefetch": "HB1",
+   "retrieval": [
+    "HB",
+    "1",
+    "tn"
+   ],
+   "trigger": true
+  },
+  "TN SB 2": {
+   "agent": [
+    "SB2",
+    "TN"
+   ],
+   "intent": "bill",
+   "prefetch": "SB2",
+   "retrieval": [
+    "SB",
+    "2",
+    "tn"
+   ],
+   "trigger": true
+  },
+  "TX HB 1": {
+   "agent": [
+    "HB1",
+    "TX"
+   ],
+   "intent": "bill",
+   "prefetch": "HB1",
+   "retrieval": [
+    "HB",
+    "1",
+    "tx"
+   ],
+   "trigger": true
+  },
+  "TX HJR 1": {
+   "agent": [
+    "HJR1",
+    "TX"
+   ],
+   "intent": "bill",
+   "prefetch": "HJR1",
+   "retrieval": [
+    "HJR",
+    "1",
+    "tx"
+   ],
+   "trigger": true
+  },
+  "TX SB 1": {
+   "agent": [
+    "SB1",
+    "TX"
+   ],
+   "intent": "bill",
+   "prefetch": "SB1",
+   "retrieval": [
+    "SB",
+    "1",
+    "tx"
+   ],
+   "trigger": true
+  },
+  "TX SCR 1": {
+   "agent": [
+    "SCR1",
+    "TX"
+   ],
+   "intent": "bill",
+   "prefetch": "SCR1",
+   "retrieval": [
+    "SCR",
+    "1",
+    "tx"
+   ],
+   "trigger": true
+  },
+  "Tell me about HB 363": {
+   "agent": [
+    "HB363",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HB363",
+   "retrieval": [
+    "HB",
+    "363",
+    null
+   ],
+   "trigger": true
+  },
+  "US HR 1": {
+   "agent": [
+    "HR1",
+    "US"
+   ],
+   "intent": "bill",
+   "prefetch": "HR1",
+   "retrieval": [
+    "HR",
+    "1",
+    "us"
+   ],
+   "trigger": true
+  },
+  "VA HB 1": {
+   "agent": [
+    "HB1",
+    "VA"
+   ],
+   "intent": "bill",
+   "prefetch": "HB1",
+   "retrieval": [
+    "HB",
+    "1",
+    "va"
+   ],
+   "trigger": true
+  },
+  "VA HB 2724": {
+   "agent": [
+    "HB2724",
+    "VA"
+   ],
+   "intent": "bill",
+   "prefetch": "HB2724",
+   "retrieval": [
+    "HB",
+    "2724",
+    "va"
+   ],
+   "trigger": true
+  },
+  "VA HJ 1": {
+   "agent": [
+    "HJ1",
+    "VA"
+   ],
+   "intent": "bill",
+   "prefetch": "HJ1",
+   "retrieval": [
+    "HJ",
+    "1",
+    "va"
+   ],
+   "trigger": true
+  },
+  "VT H 1": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "VT S. 5": {
+   "agent": [
+    "S5",
+    "VT"
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": [
+    "S",
+    "5",
+    "vt"
+   ],
+   "trigger": false
+  },
+  "WA HB 1001": {
+   "agent": [
+    "HB1001",
+    "WA"
+   ],
+   "intent": "bill",
+   "prefetch": "HB1001",
+   "retrieval": [
+    "HB",
+    "1001",
+    "wa"
+   ],
+   "trigger": true
+  },
+  "WA HJM 4001": {
+   "agent": [
+    null,
+    "WA"
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "WA SB 5001": {
+   "agent": [
+    "SB5001",
+    "WA"
+   ],
+   "intent": "bill",
+   "prefetch": "SB5001",
+   "retrieval": [
+    "SB",
+    "5001",
+    "wa"
+   ],
+   "trigger": true
+  },
+  "What does Florida HB 363 do?": {
+   "agent": [
+    "HB363",
+    "FL"
+   ],
+   "intent": "bill",
+   "prefetch": "HB363",
+   "retrieval": [
+    "HB",
+    "363",
+    "fl"
+   ],
+   "trigger": true
+  },
+  "What does West Virginia HB 363 do?": {
+   "agent": [
+    "HB363",
+    "WV"
+   ],
+   "intent": "bill",
+   "prefetch": "HB363",
+   "retrieval": [
+    "HB",
+    "363",
+    "wv"
+   ],
+   "trigger": true
+  },
+  "What is Assembly Bill 12 about?": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "What is the status of House Bill 5 and HB 7?": {
+   "agent": [
+    "HB7",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HB7",
+   "retrieval": [
+    "HB",
+    "7",
+    null
+   ],
+   "trigger": true
+  },
+  "Who is my senator?": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "legislator",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "Who voted in HB 7089?": {
+   "agent": [
+    "HB7089",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HB7089",
+   "retrieval": [
+    "HB",
+    "7089",
+    null
+   ],
+   "trigger": true
+  },
+  "ab 12": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "al": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "al 5": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "ar": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "ar hb1011": {
+   "agent": [
+    "HB1011",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HB1011",
+   "retrieval": [
+    "HB",
+    "1011",
+    null
+   ],
+   "trigger": true
+  },
+  "assembly 5": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "az": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "az hb2001": {
+   "agent": [
+    "HB2001",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HB2001",
+   "retrieval": [
+    "HB",
+    "2001",
+    "az"
+   ],
+   "trigger": true
+  },
+  "bill 12": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "ca": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "ca 5": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "ca sb 11": {
+   "agent": [
+    "SB11",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "SB11",
+   "retrieval": [
+    "SB",
+    "11",
+    "ca"
+   ],
+   "trigger": true
+  },
+  "explain HB 5601E please": {
+   "agent": [
+    "HB5601E",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HB5601E",
+   "retrieval": [
+    "HB",
+    "5601E",
+    null
+   ],
+   "trigger": true
+  },
+  "federal HR 1 bill": {
+   "agent": [
+    "HR1",
+    "US"
+   ],
+   "intent": "bill",
+   "prefetch": "HR1",
+   "retrieval": [
+    "HR",
+    "1",
+    "us"
+   ],
+   "trigger": true
+  },
+  "fl hb 12": {
+   "agent": [
+    "HB12",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HB12",
+   "retrieval": [
+    "HB",
+    "12",
+    "fl"
+   ],
+   "trigger": true
+  },
+  "h 3001": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "h.b. 363": {
+   "agent": [
+    "HB363",
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": [
+    "HB",
+    "363",
+    null
+   ],
+   "trigger": false
+  },
+  "hb 12abc": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HB12",
+   "retrieval": null,
+   "trigger": true
+  },
+  "hb1": {
+   "agent": [
+    "HB1",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HB1",
+   "retrieval": [
+    "HB",
+    "1",
+    null
+   ],
+   "trigger": true
+  },
+  "hi": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "hi 5": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "out_of_scope",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "house 5": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "house bill 363": {
+   "agent": [
+    "HB363",
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": [
+    "HB",
+    "363",
+    null
+   ],
+   "trigger": false
+  },
+  "in": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "in 2027 what bills passed": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": true
+  },
+  "in 5": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "joint resolution 5": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "ma": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "ma 5": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "me": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "me 5": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "mo": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "mo hb 123": {
+   "agent": [
+    "HB123",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HB123",
+   "retrieval": [
+    "HB",
+    "123",
+    null
+   ],
+   "trigger": true
+  },
+  "nv": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "ok": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "ok 5": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "or": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "or 5": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "resolution 5": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "sb12": {
+   "agent": [
+    "SB12",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "SB12",
+   "retrieval": [
+    "SB",
+    "12",
+    null
+   ],
+   "trigger": true
+  },
+  "sc": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "senate 5": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "summarize HB 100s": {
+   "agent": [
+    "HB100S",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HB100S",
+   "retrieval": [
+    "HB",
+    "100S",
+    null
+   ],
+   "trigger": true
+  },
+  "tell me about hb 5 in or": {
+   "agent": [
+    "HB5",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HB5",
+   "retrieval": [
+    "HB",
+    "5",
+    null
+   ],
+   "trigger": true
+  },
+  "tell me about the bill on housing": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "tell us about HB 5": {
+   "agent": [
+    "HB5",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HB5",
+   "retrieval": [
+    "HB",
+    "5",
+    null
+   ],
+   "trigger": true
+  },
+  "the 12th district": {
+   "agent": [
+    null,
+    null
+   ],
+   "intent": "general",
+   "prefetch": null,
+   "retrieval": null,
+   "trigger": false
+  },
+  "tx hb 1": {
+   "agent": [
+    "HB1",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HB1",
+   "retrieval": [
+    "HB",
+    "1",
+    "tx"
+   ],
+   "trigger": true
+  },
+  "us hr 1": {
+   "agent": [
+    "HR1",
+    "US"
+   ],
+   "intent": "bill",
+   "prefetch": "HR1",
+   "retrieval": [
+    "HR",
+    "1",
+    null
+   ],
+   "trigger": true
+  },
+  "va hb 1": {
+   "agent": [
+    "HB1",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HB1",
+   "retrieval": [
+    "HB",
+    "1",
+    "va"
+   ],
+   "trigger": true
+  },
+  "va hj 1": {
+   "agent": [
+    "HJ1",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HJ1",
+   "retrieval": [
+    "HJ",
+    "1",
+    "va"
+   ],
+   "trigger": true
+  },
+  "what happened to ma hb 1": {
+   "agent": [
+    "HB1",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "HB1",
+   "retrieval": [
+    "HB",
+    "1",
+    null
+   ],
+   "trigger": true
+  },
+  "what's 5 plus 5": {
+   "agent": [
+    "S5",
+    null
+   ],
+   "intent": "bill",
+   "prefetch": "S5",
+   "retrieval": [
+    "S",
+    "5",
+    null
+   ],
+   "trigger": true
+  }
+ }
+}

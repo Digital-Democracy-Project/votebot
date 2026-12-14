@@ -12,6 +12,8 @@ import sys
 from dataclasses import dataclass
 from datetime import datetime
 
+from votebot.utils.bill_numbers import has_bill_reference
+
 if sys.version_info >= (3, 11):
     from enum import StrEnum
 else:
@@ -96,10 +98,6 @@ VALID_RETRIEVAL_SOURCES = frozenset({
 # ---------------------------------------------------------------------------
 # Classification patterns
 # ---------------------------------------------------------------------------
-
-_BILL_PATTERN = re.compile(
-    r"\b(HB|SB|HR|S|HJ|SJ|HCR|SCR|HJR|SJR)\s*\d+", re.IGNORECASE
-)
 
 _ORG_KEYWORDS = [
     "organization", "organizations", "org ", "who supports", "who opposes",
@@ -314,7 +312,7 @@ def classify_primary_intent(page_type: str, message: str) -> str:
     message_lower = message.lower()
 
     # Fall back to message content analysis
-    if _BILL_PATTERN.search(message_lower):
+    if has_bill_reference(message_lower):
         return PrimaryIntent.BILL
 
     if any(kw in message_lower for kw in _ORG_KEYWORDS):
