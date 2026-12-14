@@ -20,6 +20,7 @@ from votebot.core.citations import chunks_used_by
 from votebot.core.prompts import build_system_prompt, format_retrieved_chunks
 from votebot.core.reply_filter import ReplyFieldFilter, filter_reply
 from votebot.core.retrieval import RetrievalResult, RetrievalService
+from votebot.services.bill_tool import BILL_TOOL_DATA_RULE, BillTool
 from votebot.services.bill_versions import current_version
 from votebot.services.broker_lookup import (
     BUDGET_SECONDS,
@@ -1245,10 +1246,22 @@ class VoteBotAgent:
         reply_filter = ReplyFieldFilter()  # holds back only a line that starts like an internal field (VOTEBOT-90)
         web_search_used_in_stream = False
         timings.mark("model_call_start")  # everything before this is the wait before the model is even asked
+        # The one get_bill tool (VOTEBOT-93): only with the switch on. Off, the call below is exactly what it was: same
+        # arguments, same prompt. The pre-fetched context above stays either way; the tool is an addition to it.
+        tool_kwargs: dict = {}
+        if self.settings.streaming_bill_tool_enabled:
+            system_prompt = f"{system_prompt}\n\n{BILL_TOOL_DATA_RULE}"
+            tool_kwargs["bill_tool"] = BillTool(
+                self.bill_votes,
+                page_context,
+                page_url_for=lambda result: self._own_page_url(page_context, result),
+                page_bill_in_context=bool(bill_info_context),
+            )
         async for chunk in self.llm.stream(
             messages=messages,
             system_prompt=system_prompt,
             enable_web_search=enable_web_search,
+            **tool_kwargs,
         ):
             visible = reply_filter.feed(chunk.text)
             if chunk.done:
