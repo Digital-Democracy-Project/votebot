@@ -19,7 +19,7 @@ from votebot.config import Settings, get_settings
 from votebot.core.citations import chunks_used_by
 from votebot.core.prompts import build_system_prompt, format_retrieved_chunks
 from votebot.core.reply_filter import ReplyFieldFilter, filter_reply
-from votebot.core.retrieval import BILL_NUMBER_PATTERN, RetrievalResult, RetrievalService
+from votebot.core.retrieval import RetrievalResult, RetrievalService
 from votebot.services.bill_versions import current_version
 from votebot.services.broker_lookup import (
     BUDGET_SECONDS,
@@ -46,6 +46,7 @@ from votebot.services.webflow_lookup import (
     format_legislator_verification_context,
     format_org_verification_context,
 )
+from votebot.utils.bill_numbers import BILL_REFERENCE_PATTERN, find_bill_reference, has_bill_reference
 from votebot.utils.ddp_urls import ddp_bill_url
 from votebot.utils.jurisdictions import STATE_NAME_TO_CODE
 from votebot.utils.intent import (
@@ -1933,8 +1934,7 @@ class VoteBotAgent:
         is_vote_query = any(keyword in message_lower for keyword in vote_keywords)
 
         # Check if the query mentions a specific bill identifier (HB, SB, HR, etc.)
-        bill_pattern = r'\b(hb|sb|hr|s|hj|sj|hcr|scr|hjr|sjr)\s*\d+'
-        has_bill_identifier = bool(re.search(bill_pattern, message_lower))
+        has_bill_identifier = has_bill_reference(message)
 
         # Check for general bill inquiry keywords
         bill_inquiry_keywords = [
@@ -2127,15 +2127,10 @@ class VoteBotAgent:
                 jurisdiction=jurisdiction,
             )
 
-        # Method 1: Extract bill identifier from message via regex
-        message_lower = message.lower()
-        bill_pattern = r'\b(hb|sb|hr|s|hj|sj|hcr|scr|hjr|sjr)\s*(' + BILL_NUMBER_PATTERN + r')'
-        match = None if on_bill_page else re.search(bill_pattern, message_lower)
-
-        if match:
-            bill_type = match.group(1).upper()
-            bill_number = match.group(2).upper()  # "5601e" (the message is lower-cased) is bill HB5601E
-            bill_identifier = f"{bill_type}{bill_number}"
+        # Method 1: Extract bill identifier from message (utils/bill_numbers.py)
+        reference = None if on_bill_page else find_bill_reference(message, whole_word=False)
+        if reference:
+            bill_identifier = reference.compact  # "5601e" is bill HB5601E
 
         # Method 2: Resolve bill from title via Pinecone search
         if not bill_identifier:
@@ -3082,7 +3077,7 @@ class VoteBotAgent:
         # Check for explicit state codes (e.g., "VA HB 2724"). The code must be written in capitals: lower-case "in",
         # "or", "me", "hi", "ok" before a bill number are words ("Who voted in HB 7089?" is not Indiana). The bill
         # prefix may be any case.
-        state_code_pattern = r'\b([A-Z]{2})\s+(?i:hb|sb|hr|s|hj|sj)'
+        state_code_pattern = rf'\b([A-Z]{{2}})\s+(?i:{BILL_REFERENCE_PATTERN})'
         match = re.search(state_code_pattern, message)
         if match:
             potential_code = match.group(1)
@@ -3123,24 +3118,8 @@ class VoteBotAgent:
         # Extract jurisdiction using the same state mappings as retrieval.py
         jurisdiction = self._extract_jurisdiction_from_message(text)
 
-        # Bill identifier patterns (same as retrieval.py)
-        pattern = r'\b(H\.?J\.?R\.?|S\.?J\.?R\.?|H\.?C\.?R\.?|S\.?C\.?R\.?|H\.?B\.?|S\.?B\.?|H\.?R\.?|S\.?|H\.?J\.?|S\.?J\.?)\s*(' + BILL_NUMBER_PATTERN + r')\b'
-        match = re.search(pattern, text, re.IGNORECASE)
-        if match:
-            prefix = match.group(1).replace(".", "").upper()
-            number = match.group(2).upper()
-            return f"{prefix}{number}", jurisdiction
-
-        # Full name patterns: "House Bill 363", "Senate Bill 123"
-        pattern2 = r'\b(house|senate)\s+(?:bill|resolution|joint\s+resolution)\s*(' + BILL_NUMBER_PATTERN + r')\b'
-        match = re.search(pattern2, text, re.IGNORECASE)
-        if match:
-            chamber = match.group(1).lower()
-            number = match.group(2).upper()
-            prefix = "HB" if chamber == "house" else "SB"
-            return f"{prefix}{number}", jurisdiction
-
-        return None, jurisdiction
+        reference = find_bill_reference(text)
+        return (reference.compact if reference else None), jurisdiction
 
     async def _verify_from_webflow(self, page_context: PageContext) -> str:
         """

@@ -11,6 +11,11 @@ from votebot.config import Settings, get_settings
 from votebot.services.bill_versions import BillVersionService, current_version
 from votebot.services.vector_store import SearchResult, VectorStoreService
 from votebot.services.webflow_lookup import WebflowLookupService
+from votebot.utils.bill_numbers import (  # noqa: F401
+    BILL_NUMBER_PATTERN,
+    BillReference,
+    find_bill_reference,
+)
 from votebot.utils.ddp_urls import ddp_bill_url_from_metadata
 from votebot.utils.intent import detect_version_request
 from votebot.utils.jurisdictions import STATE_NAME_TO_CODE
@@ -115,10 +120,7 @@ def diff_scope_note(shown) -> str:
     )
 
 
-# VOTEBOT-30: the number of a bill identifier: digits and, when it ends the number, one letter ("5601E" in Florida special
-# sessions, "2F" in "SJR 2F"). A letter that starts a word is not a suffix ("12th" is 12). The one pattern for every place
-# that reads a bill number from text (the pre-fetch, `_extract_bill_from_text`, `_extract_bill_from_query`).
-BILL_NUMBER_PATTERN = r"\d+(?:[A-Za-z](?![A-Za-z0-9]))?"
+# BILL_NUMBER_PATTERN lives with the one bill-number reader (utils/bill_numbers.py, VOTEBOT-91); re-exported here.
 
 
 @dataclass
@@ -127,11 +129,21 @@ class ExtractedBillInfo:
     bill_prefix: str  # HB, SB, HR, S, etc.
     bill_number: str  # 363, 429, etc.
     jurisdiction: str | None = None  # fl, va, us, etc.
+    other_prefixes: tuple[str, ...] = ()  # other stored spellings of the prefix ("HB" <-> "H"), see bill_numbers.py
 
     @property
     def bill_id(self) -> str:
         """Return normalized bill ID like HB363."""
         return f"{self.bill_prefix}{self.bill_number}"
+
+    @property
+    def spaced_id(self) -> str:
+        return f"{self.bill_prefix} {self.bill_number}"
+
+    @property
+    def gov_id_forms(self) -> list[str]:
+        """Every spelling a stored `gov_id` may have ("HB 1011", "HB1011", "H 1011", "H1011")."""
+        return BillReference(self.bill_prefix, self.bill_number, self.other_prefixes).gov_id_forms
 
     @property
     def slug_pattern(self) -> str:
@@ -920,7 +932,7 @@ class RetrievalService:
         - "HB 363", "HB363", "H.B. 363"
         - "Florida HB 363", "FL HB 363"
         - "HR 1004", "H.R. 1004"
-        - "Senate Bill 123", "SB 123"
+        - "Senate Bill 123", "SB 123", "AB 12", "H. 3001", "House Joint Resolution 1" (utils/bill_numbers.py)
 
         Args:
             query: The user's query text
@@ -942,35 +954,15 @@ class RetrievalService:
                 jurisdiction = code
                 break
 
-        # Patterns to match bill identifiers
-        # Pattern 1: Standard bill format (HB 363, SB 123, HR 1004, S 302, HJR 4210, SJR 100)
-        pattern1 = r'\b(H\.?J\.?R\.?|S\.?J\.?R\.?|H\.?C\.?R\.?|S\.?C\.?R\.?|H\.?B\.?|S\.?B\.?|H\.?R\.?|S\.?|H\.?J\.?|S\.?J\.?)\s*(' + BILL_NUMBER_PATTERN + r')\b'
-
-        # Pattern 2: Full names (House Bill 363, Senate Bill 123)
-        pattern2 = r'\b(house|senate)\s+(?:bill|resolution|joint\s+resolution)\s*(' + BILL_NUMBER_PATTERN + r')\b'
-
-        match = re.search(pattern1, query, re.IGNORECASE)
-        if match:
-            prefix = match.group(1).replace(".", "").upper()
-            number = match.group(2).upper()
-            return ExtractedBillInfo(
-                bill_prefix=prefix,
-                bill_number=number,
-                jurisdiction=jurisdiction,
-            )
-
-        match = re.search(pattern2, query, re.IGNORECASE)
-        if match:
-            chamber = match.group(1).lower()
-            number = match.group(2).upper()
-            prefix = "HB" if chamber == "house" else "SB"
-            return ExtractedBillInfo(
-                bill_prefix=prefix,
-                bill_number=number,
-                jurisdiction=jurisdiction,
-            )
-
-        return None
+        reference = find_bill_reference(query)
+        if reference is None:
+            return None
+        return ExtractedBillInfo(
+            bill_prefix=reference.prefix,
+            bill_number=reference.number,
+            jurisdiction=jurisdiction,
+            other_prefixes=reference.other_prefixes,
+        )
 
     async def _lookup_bill_slug(self, bill_info: ExtractedBillInfo) -> str | None:
         """
@@ -1423,7 +1415,7 @@ class RetrievalService:
             return None
         lookup = {
             "document_type": "bill-text",
-            "gov_id": f"{bill_info.bill_prefix} {bill_info.bill_number}",
+            "gov_id": {"$in": bill_info.gov_id_forms},  # stored with or without the space ("HB 1011" / "HB1011")
             "jurisdiction": jurisdiction.upper(),
         }
         if page_context.session:
@@ -1443,20 +1435,20 @@ class RetrievalService:
                 # the wrong bill; a page that supplies its session removes the ambiguity.
                 logger.info(
                     "Bill named in query matches several bills; not guessing",
-                    gov_id=lookup["gov_id"],
+                    gov_id=bill_info.spaced_id,
                     candidates=len(bill_ids),
                 )
             return None
         best = matches[0]
         logger.info(
             "Upgraded to bill context from query extraction (ocd_bill_id)",
-            gov_id=lookup["gov_id"],
+            gov_id=bill_info.spaced_id,
             ocd_bill_id=best.metadata["ocd_bill_id"],
         )
         return PageContext(
             type="bill",
             ocd_bill_id=best.metadata["ocd_bill_id"],
-            title=lookup["gov_id"],
+            title=bill_info.spaced_id,
             jurisdiction=lookup["jurisdiction"],
             session=best.metadata.get("session_code") or page_context.session,
         )
