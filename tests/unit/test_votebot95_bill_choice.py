@@ -507,3 +507,53 @@ class TestInitialSearch:
             await asyncio.sleep(30)
 
         assert await self._agent(query).initial_bill_search("x", "VA") == []
+
+
+# ---- pm-review round 2 (verbatim, via the skill): the parser never reads a refusal or a contradiction as a pick ------
+
+
+class TestParserRound2:
+    @pytest.mark.parametrize(
+        "reply",
+        ["not 2027", "anything but 2026", "other than the first one", "not the 2027 one", "the one that isn't 2026",
+         "first or second", "2027, the first one", "the first one, no wait, the second"],
+    )
+    def test_a_refusal_or_a_contradiction_is_no_choice(self, reply):
+        assert read_reply(question_pending(), reply).kind == "unclear"
+
+    def test_a_number_nobody_was_shown_is_not_a_pick(self):
+        five = [BillCandidate(f"ocd-bill/v{y}", "HJ 14", "VA", str(y), "T") for y in range(2026, 2031)]
+        pending = question_pending(five, {})
+        assert read_reply(pending, "5").kind == "unclear"  # only 1 to 4 were listed
+        assert read_reply(pending, "the fifth").kind == "unclear"
+        assert read_reply(pending, "2030").candidate.session_code == "2030"  # by its code it can still be named
+        assert read_reply(pending, "4").candidate.session_code == "2029"
+
+    def test_newer_and_older_need_dates_in_the_form_the_data_service_gives(self):
+        odd = {k: {**v, "start_date": s} for (k, v), s in zip(SESSIONS.items(), ["Jan 14, 2026", "Jan 13, 2027"])}
+        assert read_reply(question_pending(sessions=odd), "newer").kind == "unclear"
+        assert read_reply(question_pending(), "newer").candidate.session_code == "2027"  # ISO dates still work
+
+
+class TestLabelLength:
+    def test_a_whole_label_is_cut_to_80_characters(self):
+        long_sessions = {"2026": {"name": "N" * 70}, "2027": {"name": "M" * 70}}
+        c1 = BillCandidate("ocd-bill/a", "G" * 30, "VA", "2026", "T" * 90)
+        c2 = BillCandidate("ocd-bill/b", "G" * 30, "VA", "2027", "U" * 90)
+        text, pending = build_question("VA", "HJ 14", [c1, c2], long_sessions)
+        items = text.split(": ", 1)[1].rsplit(". Which one", 1)[0].split("; ")
+        assert items and all(len(item.split(". ", 1)[1]) <= 80 for item in items)
+        listing, _, _ = list_turn(pending, "both", [c1, c2])
+        numbered = [line for line in listing.splitlines() if line[:1].isdigit()]
+        assert numbered and all(len(line.split(". ", 1)[1]) <= 80 for line in numbered)
+
+    def test_a_normal_label_is_unchanged(self):
+        text, _ = build_question("VA", "HJ 14", [VA26, VA27], SESSIONS)
+        assert '1. session 2026 (2026 Regular Session) ("Constitutional amendment; tax exemption")' in text
+
+
+class TestChoiceNoteReachesTheModel:
+    async def test_the_session_the_voter_chose_is_in_the_prompt_even_when_the_live_lookup_found_nothing(self):
+        h = Harness([VA26, VA27], actions={})  # the chosen session's lookup comes back empty
+        await h.ask("What is the latest action on HJ 14 in Virginia?", VoterChoice(VA27, fresh=True))
+        assert "The voter chose the 2027 session of HJ 14." in h.model_calls[0]["system_prompt"]

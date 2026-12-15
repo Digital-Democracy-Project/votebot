@@ -42,6 +42,11 @@ _ORDINALS = {
 _OLD_WORDS = {"older", "oldest", "earlier", "earliest"}
 _NEW_WORDS = {"newer", "newest", "latest", "later"}
 _YES_WORDS = {"yes", "yeah", "yep", "that one", "correct"}
+# a reply that refuses or excludes ("not 2027", "anything but the first") names what the voter does NOT want: never a pick
+_REFUSAL_WORDS = {
+    "not", "isn", "aren", "wasn", "don", "never", "except", "but", "other", "another", "neither", "nor", "instead", "without",
+}
+_ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 @dataclass(frozen=True)
@@ -165,10 +170,16 @@ def _session_label(code: str, sessions: dict[str, dict]) -> str:
     return f"session {clean(code, 20)}" + (f" ({name})" if name and name != clean(code, 20) else "")
 
 
+def _item(head: str, title: str | None, quoted_in: str = "{head}, \"{title}\"") -> str:
+    """One candidate as the voter reads it, the WHOLE label cut to `LABEL_CHARS`: the title gives way first."""
+    head = clean(head, LABEL_CHARS)
+    room = LABEL_CHARS - len(head) - 5  # the separator and two quotes
+    shown = clean(title, min(50, room)) if title and room >= 8 else ""
+    return quoted_in.format(head=head, title=shown) if shown else head
+
+
 def _bill_label(c: BillCandidate, sessions: dict[str, dict]) -> str:
-    label = f"{clean(c.gov_id, 20)}, {_session_label(c.session_code or '?', sessions)}"
-    title = clean(c.title, 50)
-    return f'{label}, "{title}"' if title else label
+    return _item(f"{clean(c.gov_id, 20)}, {_session_label(c.session_code or '?', sessions)}", c.title)
 
 
 def build_question(
@@ -177,8 +188,10 @@ def build_question(
     """The fixed question and the `pending_choice` to store. `sessions` maps a session code to its list entry
     ({name, start_date, end_date}); empty when the list could not be read (the codes alone are then used)."""
     shown = candidates[:MAX_LISTED]
-    lines = "; ".join(f"{i}. {_session_label(c.session_code or '?', sessions)}" + (
-        f' ("{clean(c.title, 50)}")' if c.title else "") for i, c in enumerate(shown, 1))  # fmt: skip
+    lines = "; ".join(
+        f"{i}. " + _item(_session_label(c.session_code or "?", sessions), c.title, '{head} ("{title}")')
+        for i, c in enumerate(shown, 1)
+    )
     example = clean(shown[0].session_code, 20)
     more = ", or tell me the session" if len(candidates) > MAX_LISTED else ""
     text = (
@@ -235,26 +248,29 @@ def _match(reply: str, shown: list[BillCandidate], sessions: dict[str, dict]) ->
     by_name = [
         c for c in shown if (name := (sessions.get(c.session_code or "") or {}).get("name")) and _phrase_in(name, text)
     ]
-    for found in (by_code, by_name):
-        if found:
-            return found
+    primary: list[BillCandidate] = by_code or by_name
     years = {w for w in words if re.fullmatch(r"\d{4}", w)}
-    if years:
-        by_year = [
+    if not primary and years:
+        primary = [
             c for c in shown
             if years & {_year(sessions.get(c.session_code or "", {}).get("start_date")),
                         _year(sessions.get(c.session_code or "", {}).get("end_date"))} - {None}
         ]  # fmt: skip
-        if by_year:
-            return by_year
-    ordinal = next((_ORDINALS[w] for w in words if w in _ORDINALS), None)
-    if ordinal is None:
+    ordinals = {_ORDINALS[w] for w in words if w in _ORDINALS}
+    if not ordinals:
         m = re.fullmatch(r"(?:number |no\.? |#)?(\d)", text.strip(" .!?"))
-        ordinal = int(m.group(1)) if m else None
-    if ordinal is not None:
-        return [shown[ordinal - 1]] if 1 <= ordinal <= len(shown) else []
+        ordinals = {int(m.group(1))} if m else set()
+    listed = shown[:MAX_LISTED]  # only the numbers the voter was shown name a candidate
+    by_ordinal = [listed[n - 1] for n in sorted(ordinals) if 1 <= n <= len(listed)]
+    if primary or by_ordinal:
+        # two different signals ("2027, the first one") or two ordinals ("first or second") are no single choice
+        return _distinct_by_id([*primary, *by_ordinal]) if by_ordinal and (
+            len(ordinals) > 1 or (primary and {c.ocd_bill_id for c in primary} != {c.ocd_bill_id for c in by_ordinal})
+        ) else (primary or by_ordinal)
+    if ordinals:
+        return []
     dated = [(sessions.get(c.session_code or "", {}).get("start_date"), c) for c in shown]
-    if len(shown) > 1 and all(d for d, _ in dated):
+    if len(shown) > 1 and all(d and _ISO_DATE.fullmatch(d) for d, _ in dated):
         dated.sort(key=lambda pair: pair[0])
         wants_new, wants_old = bool(set(words) & _NEW_WORDS), bool(set(words) & _OLD_WORDS)
         if wants_new and not wants_old and dated[-1][0] != dated[-2][0]:
@@ -262,6 +278,10 @@ def _match(reply: str, shown: list[BillCandidate], sessions: dict[str, dict]) ->
         if wants_old and not wants_new and dated[0][0] != dated[1][0]:
             return [dated[0][1]]
     return []
+
+
+def _distinct_by_id(candidates: list[BillCandidate]) -> list[BillCandidate]:
+    return list({c.ocd_bill_id: c for c in candidates}.values())
 
 
 def read_reply(pending: dict, reply: str) -> Reply:
@@ -272,8 +292,11 @@ def read_reply(pending: dict, reply: str) -> Reply:
     pool = hits if in_list else [BillCandidate.from_dict(c) for c in pending.get("candidates") or []]
     sessions = pending.get("sessions") or {}
     n_words = len(_words(reply))
+    refuses = bool(_REFUSAL_WORDS & set(_words(reply)))
 
     if in_list:
+        if refuses and not _by_label(reply, pool):
+            return Reply("new") if find_bill_reference(reply, whole_word=True) is not None else Reply("unclear")
         if len(pool) == 1 and " ".join(_words(reply)) in _YES_WORDS:
             return Reply("choice", pool[0])
         number = _list_number(reply, len(pool))
@@ -281,6 +304,8 @@ def read_reply(pending: dict, reply: str) -> Reply:
     else:
         if find_bill_reference(reply, whole_word=True) is not None:
             return Reply("new")
+        if refuses:  # "not 2027": what the voter does not want is not a choice (the list turn follows)
+            return Reply("unclear")
         found = _match(reply, pool, sessions)
     if len(found) == 1:
         return Reply("choice", found[0])
@@ -293,7 +318,8 @@ def read_reply(pending: dict, reply: str) -> Reply:
 
 def _list_number(reply: str, size: int) -> int | None:
     m = re.fullmatch(r"(?:number |no\.? |#)?(\d{1,2})", " ".join(reply.lower().split()).strip(" .!?"))
-    n = int(m.group(1)) if m else next((_ORDINALS[w] for w in _words(reply) if w in _ORDINALS), None)
+    ordinals = {_ORDINALS[w] for w in _words(reply) if w in _ORDINALS}
+    n = int(m.group(1)) if m else (next(iter(ordinals)) if len(ordinals) == 1 else None)  # "first or second" is no number
     return n if n and 1 <= n <= size else None
 
 

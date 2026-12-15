@@ -1282,10 +1282,13 @@ class VoteBotAgent:
         # 5. legislator_info_context / bill_info_context
         # 6. retrieved_context (RAG results)
         full_context = retrieved_context
+        chosen_note = ""
+        if voter_choice is not None and voter_choice.fresh:  # also when the live lookup came back empty
+            chosen_note = f"The voter chose the {voter_choice.candidate.session_code} session of {voter_choice.candidate.gov_id}."
         if bill_info_context:
-            if voter_choice is not None and voter_choice.fresh:
-                bill_info_context = f"The voter chose the {voter_choice.candidate.session_code} session of {voter_choice.candidate.gov_id}.\n\n{bill_info_context}"
-            full_context = f"{retrieved_context}\n\n{bill_info_context}"
+            full_context = f"{retrieved_context}\n\n{chosen_note}\n\n{bill_info_context}" if chosen_note else f"{retrieved_context}\n\n{bill_info_context}"
+        elif chosen_note:
+            full_context = f"{retrieved_context}\n\n{chosen_note}"
         if legislator_info_context:
             full_context = f"{full_context}\n\n{legislator_info_context}"
         if bill_broker_context:

@@ -251,3 +251,16 @@ class TestUnclearReply:
             conn.receive_json()
             assert "I did not catch which one" in reply_text(say(conn, "hmm"))
             assert len(FakeAgent.searches) == 1
+
+
+class TestLogVocabulary:
+    def test_a_reply_that_is_a_new_message_logs_new_message(self, client):  # acceptance 19 (the plan's word)
+        from structlog.testing import capture_logs
+
+        with connect(client) as conn:
+            conn.receive_json()
+            asked(conn)
+            with capture_logs() as logs:
+                say(conn, "Who is the sponsor of HB 7 in Virginia?")
+        outcomes = [e["ask_outcome"] for e in logs if e.get("event") == "bill_resolution"]
+        assert outcomes == ["new_message"]

@@ -888,7 +888,7 @@ async def handle_user_message(
                 selected_session=chosen.session_code,
             )
         elif reading.kind == "new":
-            logger.info("bill_resolution", ask_outcome="dropped", state=pending.get("state"))
+            logger.info("bill_resolution", ask_outcome="new_message", state=pending.get("state"))
         else:
             await _answer_unclear_reply(session_id, pending, message)
             return
