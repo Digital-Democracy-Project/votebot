@@ -36,14 +36,24 @@ SAMPLES = [
     ("Who is the sponsor?", PageContext(type="bill", id="HB 1", jurisdiction="FL", session="2026")),
     ("What bills has she sponsored?", PageContext(type="legislator", id="ocd-person/1", title="Jane Doe", jurisdiction="FL")),
 ]
+# the same messages on the canonical-id index (the production setting), where retrieval may carry matched bills
+OCD_SAMPLES = [
+    ("How do I get involved?", PageContext(type="general")),
+    ("What is the latest action on AB 12 in Nevada?", PageContext(type="general")),
+    ("Who voted for HB 1?", PageContext(type="general", jurisdiction="FL")),
+    ("What happened to HB 1?", PageContext(type="general", jurisdiction="FL", session="2025")),
+    ("Who is the sponsor?", PageContext(type="bill", id="HB 1", jurisdiction="FL", session="2025", ocd_bill_id="ocd-bill/1")),
+]
 
 
 def _jsonable(value):
     return json.loads(json.dumps(value, default=repr))
 
 
-async def _record_agent(message: str, page: PageContext) -> dict:
-    settings = Settings(pinecone_index_name="ddp-knowledge-base", _env_file=None)
+async def _record_agent(message: str, page: PageContext, ocd: bool = False) -> dict:
+    settings = Settings(
+        pinecone_index_name="ddp-knowledge-base", **({"bill_filter_key": "ocd_bill_id"} if ocd else {}), _env_file=None
+    )
     agent = VoteBotAgent.__new__(VoteBotAgent)
     agent.settings = settings
     chunk = SimpleNamespace(id="c1", content="Some retrieved text.", metadata={"title": "T"}, score=0.9)
@@ -85,14 +95,14 @@ async def _record_agent(message: str, page: PageContext) -> dict:
 
 def record() -> list[dict]:
     async def run():
-        return [await _record_agent(m, p) for m, p in SAMPLES]
+        return [await _record_agent(m, p) for m, p in SAMPLES] + [await _record_agent(m, p, True) for m, p in OCD_SAMPLES]
 
     return json.loads(json.dumps(asyncio.run(run())).replace(str(datetime.now().year), "YEAR"))
 
 
 class TestNoCarriedBillIsTodaysBehaviour:
     def test_the_golden_has_every_sample(self):
-        assert len(json.loads(GOLDEN.read_text())) == len(SAMPLES)
+        assert len(json.loads(GOLDEN.read_text())) == len(SAMPLES) + len(OCD_SAMPLES)
 
     def test_current_code_equals_the_golden(self):
         assert record() == json.loads(GOLDEN.read_text())
