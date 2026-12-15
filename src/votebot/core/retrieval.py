@@ -8,6 +8,7 @@ import structlog
 
 from votebot.api.schemas.chat import PageContext
 from votebot.config import Settings, get_settings
+from votebot.utils.bill_choice import BillCandidate
 from votebot.services.bill_versions import BillVersionService, current_version
 from votebot.services.vector_store import SearchResult, VectorStoreService
 from votebot.services.webflow_lookup import WebflowLookupService
@@ -168,6 +169,9 @@ class RetrievalResult:
     # Things the model must be told about this retrieval (e.g. live version data could not be read),
     # shown ahead of the sources so it does not answer from memory.
     notes: list[str] = field(default_factory=list)
+    # General page + canonical-id index: every bill (one per ocd_bill_id) the typed number matched, each with its OWN session
+    # (VOTEBOT-95). Retrieval only reads them; the agent decides (utils/bill_choice.py), so a several-match case reaches it.
+    bill_candidates: list[BillCandidate] = field(default_factory=list)
 
 
 @dataclass
@@ -275,10 +279,11 @@ class RetrievalService:
 
         # For general queries, try to extract bill info from query and upgrade context
         effective_context = page_context
+        bill_candidates: list[BillCandidate] = []
         if page_context.type == "general" and self._ocd_mode:
             bill_info = self._extract_bill_from_query(query)
             if bill_info:
-                upgraded = await self._lookup_ocd_bill_context(bill_info, page_context)
+                upgraded = await self._lookup_ocd_bill_context(bill_info, page_context, candidates_out=bill_candidates)
                 if upgraded:
                     effective_context = upgraded
         elif page_context.type == "general":
@@ -415,6 +420,7 @@ class RetrievalService:
             total_retrieved=len(final_results),
             current_document_id=current_document_id,
             notes=notes,
+            bill_candidates=bill_candidates,
         )
 
     async def _query_together(self, calls: list[dict]) -> list[list[SearchResult]]:
@@ -1401,13 +1407,18 @@ class RetrievalService:
         return scope
 
     async def _lookup_ocd_bill_context(
-        self, bill_info: ExtractedBillInfo, page_context: PageContext
+        self,
+        bill_info: ExtractedBillInfo,
+        page_context: PageContext,
+        candidates_out: list[BillCandidate] | None = None,
     ) -> PageContext | None:
         """Canonical-id counterpart of `_lookup_bill_slug`: find the bill a general-page query names.
 
         Looks the bill up by its identifier (`gov_id`, e.g. "HB 363") within a jurisdiction, and a
         session when the page names one. Without a jurisdiction, or when the identifier matches more
-        than one bill, no guess is made. Returns a bill `PageContext`, or None.
+        than one bill, no guess is made. Returns a bill `PageContext`, or None. When `candidates_out` is given, every
+        distinct matched bill is appended to it (its ocd id, identifier, jurisdiction, its own session code and title)
+        whether or not one bill was found: the choice between several is not made here (VOTEBOT-95).
         """
         # The page's jurisdiction wins over one guessed from the query text
         jurisdiction = page_context.jurisdiction or bill_info.jurisdiction
@@ -1428,6 +1439,21 @@ class RetrievalService:
         )
         matches = [r for r in results if r.metadata.get("ocd_bill_id")]
         bill_ids = {r.metadata["ocd_bill_id"] for r in matches}
+        if candidates_out is not None:
+            seen: set[str] = set()
+            for r in matches:
+                ocd_id = r.metadata["ocd_bill_id"]
+                if ocd_id not in seen:
+                    seen.add(ocd_id)
+                    candidates_out.append(
+                        BillCandidate(
+                            ocd_bill_id=ocd_id,
+                            gov_id=str(r.metadata.get("gov_id") or bill_info.spaced_id),
+                            jurisdiction=lookup["jurisdiction"],
+                            session_code=r.metadata.get("session_code") or None,
+                            title=r.metadata.get("bill_title") or r.metadata.get("title") or None,
+                        )
+                    )
         if len(bill_ids) != 1:
             if bill_ids:
                 # Every session has its own "HB 1". Session codes do not order reliably as text
