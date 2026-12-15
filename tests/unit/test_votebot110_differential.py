@@ -1,8 +1,8 @@
 """VOTEBOT-110 (arm M reply reading): where no which-session question is pending, the websocket is what it was.
 
 The golden `streaming_golden/arm_m_main.json` was recorded by `record()` (below) on origin/main at d6459aec, BEFORE
-arm M existed: for a conversation with no pending question, every frame the voter receives, every call the agent
-receives and the stored session fields. The same run on the current code must be equal, and the model reader must
+arm M existed: for a conversation with no pending question, every frame the voter receives after the connect frame, the message and
+voter choice of every call the agent receives and the stored session fields. The same run on the current code must be equal, and the model reader must
 not have been called.
 
 Re-record only from code that predates arm M:  python tests/unit/test_votebot110_differential.py --record

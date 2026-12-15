@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -185,6 +186,17 @@ class TestFallbackToFixedText:
         assert reading.kind == "choice" and reading.candidate.session_code == "2027"
         assert audit_of(logs)["reason"] == "timeout"
 
+    def test_the_default_timeout_is_the_production_one_when_the_caller_gives_none(self, monkeypatch):
+        monkeypatch.setattr(bill_choice, "PICK_TIMEOUT_S", 0.05)
+
+        async def hang(instructions, request, ids):
+            await asyncio.sleep(30)
+
+        started = time.monotonic()
+        with capture_logs() as logs:
+            assert run(read_reply_model(pending_question(), "2027", hang)).kind == "choice"  # no timeout argument given
+        assert audit_of(logs)["reason"] == "timeout" and time.monotonic() - started < 2  # the constant, not a copy of 5.0
+
     def test_no_stored_candidate_means_no_model_call(self):
         picker = picker_returning("none")
         pending = {**pending_question(), "candidates": []}
@@ -202,6 +214,12 @@ class TestAuditLine:
                 run(read_reply_model(pending, secret, picker))
             assert secret not in json.dumps(audit_of(logs), default=str) and "Title" not in json.dumps(audit_of(logs), default=str)
             assert {"kind", "outcome", "latency_ms"} <= set(audit_of(logs))
+
+    def test_the_stored_original_message_is_not_in_the_line_either(self):
+        for picker in (picker_returning("none"), picker_raising(RuntimeError("x"))):
+            with capture_logs() as logs:
+                run(read_reply_model(pending_question(), "2027", picker))
+            assert "latest action" not in json.dumps(audit_of(logs), default=str)
 
 
 # ---- live fashion: the REAL service code with a fake client -------------------------------------------------------
@@ -375,6 +393,7 @@ class TestWebsocketFlow:
         out, calls, stored = ws_conversation(lambda: svc.pick_one, ["hmm", "dunno", "no idea"])
         assert "I could not tell" in out[0] and "I did not catch" in out[1] and "could not find that" in out[2]
         assert len(fake.requests) == 3 and all(c["voter_choice"] is None for c in calls)  # the original is never answered
+        assert stored["pending_choice"] is None  # the stop really ends the flow
 
     def test_new_question_drops_the_flow_and_is_answered_as_a_new_message(self):
         svc, _ = service(answer(call(arguments='{"choice": "new_question"}')))
