@@ -30,6 +30,19 @@ def _stub_live_states():
         yield
 
 
+@pytest.fixture(autouse=True)
+def _no_live_reply_reader():
+    """VOTEBOT-110: the model that reads a reply to a which-one question must never be reached from a test. By default it
+    fails, which is the fallback path (arm F reads the reply); a test that is about the model passes its own fake."""
+    from votebot.api.routes import websocket as ws
+
+    def _unavailable():
+        raise RuntimeError("no live model in tests")
+
+    with patch.object(ws, "_reply_picker", _unavailable):
+        yield
+
+
 @pytest.fixture
 def settings() -> Settings:
     """Get test settings."""

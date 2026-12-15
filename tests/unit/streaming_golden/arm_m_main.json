@@ -1,0 +1,138 @@
+{
+ "agent_calls": [
+  {
+   "message": "How do I get involved?",
+   "voter_choice": null
+  },
+  {
+   "message": "2027",
+   "voter_choice": null
+  },
+  {
+   "message": "What is the latest action on HJ 14 in Virginia?",
+   "voter_choice": null
+  },
+  {
+   "message": "both",
+   "voter_choice": null
+  }
+ ],
+ "chosen_entities": null,
+ "frames": [
+  [
+   {
+    "type": "stream_start"
+   },
+   {
+    "payload": {
+     "text": "An answer to: How do I get involved?"
+    },
+    "type": "stream_chunk"
+   },
+   {
+    "payload": {
+     "bill_votes_tool_used": false,
+     "citations": [],
+     "confidence": 0.7,
+     "requires_human": false
+    },
+    "type": "stream_end"
+   }
+  ],
+  [
+   {
+    "type": "stream_start"
+   },
+   {
+    "payload": {
+     "text": "An answer to: 2027"
+    },
+    "type": "stream_chunk"
+   },
+   {
+    "payload": {
+     "bill_votes_tool_used": false,
+     "citations": [],
+     "confidence": 0.7,
+     "requires_human": false
+    },
+    "type": "stream_end"
+   }
+  ],
+  [
+   {
+    "type": "stream_start"
+   },
+   {
+    "payload": {
+     "text": "An answer to: What is the latest action on HJ 14 in Virginia?"
+    },
+    "type": "stream_chunk"
+   },
+   {
+    "payload": {
+     "bill_votes_tool_used": false,
+     "citations": [],
+     "confidence": 0.7,
+     "requires_human": false
+    },
+    "type": "stream_end"
+   }
+  ],
+  [
+   {
+    "type": "stream_start"
+   },
+   {
+    "payload": {
+     "text": "An answer to: both"
+    },
+    "type": "stream_chunk"
+   },
+   {
+    "payload": {
+     "bill_votes_tool_used": false,
+     "citations": [],
+     "confidence": 0.7,
+     "requires_human": false
+    },
+    "type": "stream_end"
+   }
+  ]
+ ],
+ "pending_choice": null,
+ "roles": [
+  [
+   "user",
+   "How do I get involved?"
+  ],
+  [
+   "assistant",
+   "An answer to: How do I get involved?"
+  ],
+  [
+   "user",
+   "2027"
+  ],
+  [
+   "assistant",
+   "An answer to: 2027"
+  ],
+  [
+   "user",
+   "What is the latest action on HJ 14 in Virginia?"
+  ],
+  [
+   "assistant",
+   "An answer to: What is the latest action on HJ 14 in Virginia?"
+  ],
+  [
+   "user",
+   "both"
+  ],
+  [
+   "assistant",
+   "An answer to: both"
+  ]
+ ]
+}
