@@ -220,6 +220,8 @@ A bill number repeats every session. **One rule** picks the session for the pre-
 
 **Ask flow (arm F: fixed text, a plain parser, no model call).** The question is built by code from data (`build_question`; session names from `BillVotesService.get_jurisdiction_sessions`, 3 s, codes only if unreadable; every field cleaned, labels cut to 80). It is stored as `session["pending_choice"]` (`kind: bill_session`, `stage` question or list, `round`, original message, candidates, hits), the picked bill as `session["chosen_entities"]`, both saved by the same session store as the history. `handle_user_message` reads `pending_choice` FIRST and it lives one message: a choice answers the ORIGINAL message with the chosen bill (`VoterChoice`, passed to `process_message_stream`); a bill number or a long reply that matches nothing is a new message; a short unclear reply gets ONE initial search (`VoteBotAgent.initial_bill_search`) and a list of up to 4, then the list once more, then `EXHAUSTED_TEXT`. **Do not add a second ask flow, a second stored question or a second session guess**: the legislator and organization questions (plan steps L2, O2) reuse `pending_choice` with another `kind`. Not built: the model-in-a-closed-set arm (M), the search route of step A, the no-web-search rule (W1). Guards: `tests/unit/test_votebot95_*.py`; `streaming_golden/step_c_main.json` was recorded on main before the change.
 
+get_bill's explicit session argument bypasses the shared session rule (decide_session) by design while the tool is OFF; revisit when it is switched on.
+
 ## Query logger (`services/query_logger.py`)
 
 - **`QueryLogger`** — async JSONL logger, date-partitioned files (e.g. `logs/queries/2026-02-08.jsonl`), `aiofiles` + `O_APPEND` for atomic multi-worker writes.
