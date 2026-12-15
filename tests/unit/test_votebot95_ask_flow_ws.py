@@ -253,6 +253,109 @@ class TestUnclearReply:
             assert len(FakeAgent.searches) == 1
 
 
+class TestReconnectKeepsTheFlow:
+    """Acceptance 28 (and 18), step C gap C-28: the list stage AND the repeated-list stage survive a reconnect, with the
+    round and the candidates, and the next message continues the flow (a pick answers the original; a third unclear
+    reply stops)."""
+
+    def _reconnect(self, client):
+        ws.sessions.clear()  # another worker, or a restart: only the store remembers
+        return connect(client)
+
+    def test_list_stage_keeps_stage_round_and_candidates_and_a_pick_after_it_answers_the_original(self, client):
+        with connect(client) as conn:
+            conn.receive_json()
+            asked(conn)
+            say(conn, "both")
+        stored = client.redis.saved["sess-1234567890"]["pending_choice"]
+        assert (stored["stage"], stored["round"]) == ("list", 1)
+        assert [h["ocd_bill_id"] for h in stored["hits"]] == ["ocd-bill/va26", "ocd-bill/va27"]
+        assert stored["original_message"] == ORIGINAL
+        with self._reconnect(client) as conn:
+            conn.receive_json()
+            conn.receive_json()  # session_restored
+            assert reply_text(say(conn, "2")) == "An answer."
+        call = FakeAgent.calls[-1]
+        assert call["message"] == ORIGINAL and call["voter_choice"].candidate.session_code == "2027"
+        assert client.redis.saved["sess-1234567890"]["pending_choice"] is None
+
+    def test_repeated_list_stage_keeps_round_two_and_the_third_unclear_reply_stops_after_it(self, client):
+        with connect(client) as conn:
+            conn.receive_json()
+            asked(conn)
+            say(conn, "both")
+            say(conn, "hmm")  # the repeated list
+        stored = client.redis.saved["sess-1234567890"]["pending_choice"]
+        assert (stored["stage"], stored["round"]) == ("list", 2)
+        assert len(stored["hits"]) == 2
+        calls_before = len(FakeAgent.calls)
+        with self._reconnect(client) as conn:
+            conn.receive_json()
+            conn.receive_json()
+            assert reply_text(say(conn, "no idea")) == EXHAUSTED_TEXT
+        assert session()["pending_choice"] is None
+        assert len(FakeAgent.calls) == calls_before and len(FakeAgent.searches) == 1  # nothing answered, no new search
+
+    def test_repeated_list_stage_still_takes_a_pick_after_a_reconnect(self, client):
+        with connect(client) as conn:
+            conn.receive_json()
+            asked(conn)
+            say(conn, "both")
+            say(conn, "hmm")
+        with self._reconnect(client) as conn:
+            conn.receive_json()
+            conn.receive_json()
+            say(conn, "the first one")
+        call = FakeAgent.calls[-1]
+        assert call["message"] == ORIGINAL and call["voter_choice"].candidate.session_code == "2026"
+
+
+class TestStoredSessionToleratesUnknownKeys:
+    """Acceptance 20, step C gap C-20 (rollback compatibility): this is unknown-key TOLERANCE coverage of the current
+    loader, NOT a run of the old release (that evidence is the manual check below). The previous code (fd73c0b3) has the SAME
+    `RedisStore.load_session` (no diff in that file between fd73c0b3 and this branch) and reads a session only through
+    named keys (`messages`, `page_context`, `handoff_active`, ...). It was checked MANUALLY against a scratch checkout of
+    fd73c0b3 (command and output are in the PR body); a test cannot import the old loader and stay stable, so this pins
+    the property on the CURRENT loader: a stored session with extra keys (the new `pending_choice` with its `stage`,
+    `round` and `hits`, `chosen_entities`, and one key nothing knows) loads whole, and a normal message after a
+    reconnect is answered when the stored session holds keys this code does not know (the new keys themselves are read by
+    THIS code as the flow, tests above; the old code ignores them, manual check)."""
+
+    EXTRA = {
+        "pending_choice": {"kind": "bill_session", "stage": "list", "round": 2, "hits": [], "candidates": [],
+                           "original_message": "x", "asked_at": 1},
+        "chosen_entities": {"bill_session": {"ocd_bill_id": "o", "gov_id": "HJ 14", "jurisdiction": "VA", "session_code": "2027"}},
+        "a_key_from_a_later_release": {"anything": [1, 2]},
+    }
+
+    async def test_the_store_loader_returns_a_session_with_unknown_keys_whole(self):
+        from votebot.services import redis_store as rs
+
+        raw = json.dumps({"revision": 3, "messages": [], "page_context": {"type": "general"}, **self.EXTRA})
+
+        class FakeClient:
+            async def get(self, key):
+                return raw
+
+        store = rs.RedisStore()
+        store._client = FakeClient()
+        loaded = await store.load_session("sess-1234567890")
+        assert loaded == json.loads(raw)
+
+    def test_a_normal_message_after_a_reconnect_is_answered_with_the_extra_keys_in_the_stored_session(self, client):
+        client.redis.saved["sess-1234567890"] = {
+            "revision": 3, "created_at": 1.0, "handoff_active": False, "slack_thread_ts": None,
+            "page_context": {"type": "general"}, "session_message_counter": 1,
+            "a_key_from_a_later_release": {"anything": [1, 2]}, "another_unknown": "x",
+        }
+        client.redis.saved["sess-1234567890"]["messages"] = [{"role": "user", "content": "hi", "timestamp": 1.0}]
+        with connect(client) as conn:
+            conn.receive_json()
+            conn.receive_json()  # session_restored
+            assert reply_text(say(conn, "How do I get involved?")) == "An answer."
+        assert FakeAgent.calls[-1]["message"] == "How do I get involved?"
+
+
 class TestLogVocabulary:
     def test_a_reply_that_is_a_new_message_logs_new_message(self, client):  # acceptance 19 (the plan's word)
         from structlog.testing import capture_logs

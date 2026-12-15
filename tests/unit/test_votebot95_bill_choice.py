@@ -441,6 +441,35 @@ class TestOneRuleForPrefetchAndTool:
         assert calls[0] == ("2026", {"exact_session": True})
 
 
+class TestFederalBillsKeepTheCongressNumber:
+    """Acceptance 5 (step C gap C-5): US bills use the congress number, never the clock year. The 119th congress sits in
+    2025 and 2026, the 120th starts in 2027 (the same arithmetic as `agent.py`'s vote check)."""
+
+    @staticmethod
+    def _clock(monkeypatch, year):
+        class FakeDateTime:
+            @staticmethod
+            def now():
+                return SimpleNamespace(year=year)
+
+        monkeypatch.setattr(bill_choice, "datetime", FakeDateTime)
+
+    @pytest.mark.parametrize("year,congress", [(2025, "119"), (2026, "119"), (2027, "120")])
+    def test_the_clock_fallback_for_a_federal_bill_is_the_congress_number(self, monkeypatch, year, congress):
+        self._clock(monkeypatch, year)
+        assert clock_year_session("us") == congress and clock_year_session("US") == congress
+        assert clock_year_session("va") == str(year)  # a state bill still uses the year
+        d = decide(None, jurisdiction="US", bill_identifier="HR1")
+        assert (d.source, d.session, d.exact) == ("year_guess", congress, False)
+
+    @pytest.mark.parametrize("year", [2025, 2026, 2027])
+    def test_a_federal_candidate_carries_its_congress_number_through_decide_session_unchanged(self, monkeypatch, year):
+        self._clock(monkeypatch, year)  # the clock must not matter once the bill supplies its own session
+        us = BillCandidate("ocd-bill/us119", "HR 1", "US", "119", "A federal bill")
+        d = decide([us], jurisdiction="US", bill_identifier="HR1")
+        assert (d.source, d.session, d.exact) == ("matched", "119", True)
+
+
 # ---- retrieval carries what it matched (acceptance 1) ---------------------------------------------------------------
 
 
@@ -557,3 +586,45 @@ class TestChoiceNoteReachesTheModel:
         h = Harness([VA26, VA27], actions={})  # the chosen session's lookup comes back empty
         await h.ask("What is the latest action on HJ 14 in Virginia?", VoterChoice(VA27, fresh=True))
         assert "The voter chose the 2027 session of HJ 14." in h.model_calls[0]["system_prompt"]
+
+
+class TestPageStateWinsInRetrieval:
+    """Acceptance 9 (step C gap C-9), the RETRIEVAL call site (the agent pre-fetch call site is pinned by
+    TestAgent.test_a_page_that_names_the_session_wins_and_nobody_is_asked): the message says one state, the page another.
+    The page's state AND session decide the bill lookup; nothing else is searched and no question is asked."""
+
+    async def test_the_page_state_and_session_win_over_the_state_in_the_message(self):
+        from tests.unit.test_ocd_bill_id_retrieval import _hit, _matches, _service
+
+        store = [
+            dict(ocd_bill_id="ocd-bill/va26", session_code="2026", gov_id="HJ 14", jurisdiction="VA"),
+            dict(ocd_bill_id="ocd-bill/va27", session_code="2027", gov_id="HJ 14", jurisdiction="VA"),
+            dict(ocd_bill_id="ocd-bill/nv84", session_code="84", gov_id="HJ 14", jurisdiction="NV"),
+        ]
+        queries: list = []
+        hits = [_hit("bill-text", **m) for m in store]
+
+        def respond(f):
+            return [h for h in hits if _matches(h.metadata, f)] if f and "gov_id" in f else []
+
+        service = _service(queries=queries, respond=respond)
+        page = PageContext(type="general", jurisdiction="NV", session="84")
+        result = await service.retrieve("What does Virginia HJ 14 do?", page)
+        lookups = [f for f in queries if f and "gov_id" in f]
+        assert lookups and all(f["jurisdiction"] == "NV" and f["session_code"] == "84" for f in lookups)
+        assert [c.ocd_bill_id for c in result.bill_candidates] == ["ocd-bill/nv84"]  # one bill: nothing to ask
+        d = decide(result.bill_candidates, page_session="84", jurisdiction="NV", bill_identifier="HJ14")
+        assert (d.source, d.session) == ("page", "84") and d.candidates == []
+
+    async def test_without_a_page_state_the_message_state_is_used_and_two_sessions_are_carried_for_the_question(self):
+        from tests.unit.test_ocd_bill_id_retrieval import _hit, _matches, _service
+
+        store = [
+            dict(ocd_bill_id="ocd-bill/va26", session_code="2026", gov_id="HJ 14", jurisdiction="VA"),
+            dict(ocd_bill_id="ocd-bill/va27", session_code="2027", gov_id="HJ 14", jurisdiction="VA"),
+            dict(ocd_bill_id="ocd-bill/nv84", session_code="84", gov_id="HJ 14", jurisdiction="NV"),
+        ]
+        hits = [_hit("bill-text", **m) for m in store]
+        service = _service(respond=lambda f: [h for h in hits if _matches(h.metadata, f)] if f and "gov_id" in f else [])
+        result = await service.retrieve("What does Virginia HJ 14 do?", PageContext(type="general"))
+        assert sorted(c.session_code for c in result.bill_candidates) == ["2026", "2027"]
