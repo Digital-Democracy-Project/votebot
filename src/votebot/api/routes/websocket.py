@@ -13,6 +13,8 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query
 from votebot.api.schemas.chat import PageContext
 from votebot.config import get_settings
 from votebot.core.agent import CACHED_ANSWER_CONFIDENCE, VoteBotAgent
+from votebot.utils.bill_choice import ECHO_CHARS, BillCandidate, VoterChoice, clean, list_turn, read_reply
+from votebot.utils.bill_numbers import find_bill_reference
 from votebot.services.redis_store import get_redis_store
 from votebot.services.slack import get_slack_service, SlackService
 from votebot.utils.dependency_errors import is_dependency_unavailable
@@ -701,8 +703,8 @@ async def handle_context_update(session_id: str, payload: dict):
     """Handle page context change — inject a system note so the LLM knows the user navigated."""
     page_context_data = payload.get("page_context", {"type": "general"})
 
-    # Update stored page context
-    manager.update_session(session_id, page_context=page_context_data)
+    # Update stored page context; a which-session question and a bill the voter chose belong to the page they were asked on
+    manager.update_session(session_id, page_context=page_context_data, pending_choice=None, chosen_entities=None)
 
     # Build a note for the LLM based on the new context
     ctx_type = page_context_data.get("type", "general")
@@ -723,6 +725,36 @@ async def handle_context_update(session_id: str, payload: dict):
         new_type=ctx_type,
         new_title=title,
     )
+
+
+async def _answer_unclear_reply(session_id: str, pending: dict, reply: str) -> None:
+    """A short reply that is not a choice (decision 11): ONE initial search and a list, the list once more, then the stop.
+    Fixed text, no model call; the original question stays unanswered until the voter picks."""
+    hits: list[BillCandidate] | None = None
+    if pending.get("stage") == "question":
+        hits = await VoteBotAgent().initial_bill_search(clean(reply, ECHO_CHARS), pending.get("state") or "")
+    text, new_pending, outcome = list_turn(pending, reply, hits)
+    if new_pending is not None:
+        manager.update_session(session_id, pending_choice=new_pending)
+    logger.info(
+        "bill_resolution",
+        ask_outcome=outcome,
+        state=pending.get("state"),
+        search_hits=len(hits) if hits is not None else None,
+        fallback_reasons=["search_empty_or_failed"] if hits is not None and not hits else [],
+    )
+    await manager.send_json(session_id, {"type": "stream_start"})
+    await manager.send_json(session_id, {"type": "stream_chunk", "payload": {"text": text}})
+    await manager.send_json(session_id, {
+        "type": "stream_end",
+        "payload": {
+            "citations": [],
+            "confidence": CACHED_ANSWER_CONFIDENCE,
+            "requires_human": False,
+            "bill_votes_tool_used": False,
+        },
+    })
+    manager.add_message(session_id, "assistant", text)
 
 
 async def handle_user_message(
@@ -836,6 +868,39 @@ async def handle_user_message(
         )
         return
 
+    # A stored which-session question or list is read FIRST and lives for one message only (VOTEBOT-95)
+    voter_choice: VoterChoice | None = None
+    if session and session.get("pending_choice"):
+        pending = session["pending_choice"]
+        manager.update_session(session_id, pending_choice=None)
+        reading = read_reply(pending, message)
+        if reading.kind == "choice":
+            chosen = reading.candidate
+            voter_choice = VoterChoice(chosen, fresh=True)
+            manager.update_session(
+                session_id, chosen_entities={**(session.get("chosen_entities") or {}), pending["kind"]: chosen.as_dict()}
+            )
+            message = pending["original_message"]  # the ORIGINAL question is answered, about the chosen bill
+            logger.info(
+                "bill_resolution",
+                ask_outcome="list_chosen" if pending.get("stage") == "list" else "chosen",
+                state=pending.get("state"),
+                selected_session=chosen.session_code,
+            )
+        elif reading.kind == "new":
+            logger.info("bill_resolution", ask_outcome="dropped", state=pending.get("state"))
+        else:
+            await _answer_unclear_reply(session_id, pending, message)
+            return
+    elif session and (session.get("chosen_entities") or {}).get("bill_session"):
+        earlier = BillCandidate.from_dict(session["chosen_entities"]["bill_session"])
+        named = find_bill_reference(message, whole_word=False)
+        digits = lambda text: "".join(ch for ch in text or "" if ch.isdigit())  # noqa: E731
+        if named is not None and digits(named.number) != digits(earlier.gov_id):
+            manager.update_session(session_id, chosen_entities=None)  # a different bill number drops the choice
+        else:
+            voter_choice = VoterChoice(earlier, fresh=False)
+
     # Normal bot processing
     # Get conversation history, excluding current message
     raw_history = session.get("messages", [])[:-1] if session else []
@@ -893,6 +958,7 @@ async def handle_user_message(
             page_url=page_url,
             scroll_depth=scroll_depth,
             time_on_page=time_on_page,
+            voter_choice=voter_choice,
         ):
             if chunk.done:
                 # Final chunk with metadata
@@ -921,8 +987,14 @@ async def handle_user_message(
                     citations=citations,
                 )
 
-                # Check for human handoff triggers
+                # Check for human handoff triggers (a fixed which-session question is not an answer to score)
                 requires_human = check_human_handoff(message, full_response, confidence)
+                if chunk.pending_choice is not None:
+                    confidence, requires_human = CACHED_ANSWER_CONFIDENCE, False
+                    manager.update_session(
+                        session_id,
+                        pending_choice={**chunk.pending_choice, "asked_at": session.get("session_message_counter") if session else None},
+                    )
 
                 await manager.send_json(session_id, {
                     "type": "stream_end",

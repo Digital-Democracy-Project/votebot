@@ -16,6 +16,13 @@ from votebot.api.schemas.chat import (
     ResponseMetadata,
 )
 from votebot.config import Settings, get_settings
+from votebot.utils.bill_choice import (
+    BillCandidate,
+    SessionDecision,
+    VoterChoice,
+    build_question,
+    decide_session,
+)
 from votebot.core.citations import chunks_used_by
 from votebot.core.prompts import build_system_prompt, format_retrieved_chunks
 from votebot.core.reply_filter import ReplyFieldFilter, filter_reply
@@ -278,6 +285,29 @@ class AgentResult:
     bill_votes_result: BillVotesToolResult | None = None
 
 
+ASK_SESSION_LIST_SECONDS = 3.0  # the session list only words the which-session question; past this the codes alone are used
+INITIAL_SEARCH_SECONDS = 3.0  # the one search after an unclear reply (VOTEBOT-95, decision 11)
+INITIAL_SEARCH_MIN_SCORE = 0.7  # the same bar as the title resolver
+
+
+@dataclass
+class BillResolution:
+    """What `_prefetch_bill_info` settled about the session of a typed bill, handed back for the which-session question."""
+
+    ask: SessionDecision | None = None
+    state: str = ""
+    bill_number: str = ""
+    fallback_reasons: list[str] = field(default_factory=list)
+
+
+@dataclass
+class AskTurn:
+    """A fixed reply that is the question itself, and the `pending_choice` the websocket stores for the next message."""
+
+    text: str
+    pending: dict
+
+
 @dataclass
 class PreModelContext:
     """Everything the streaming answer gathers before the model is called (`_gather_premodel_context`)."""
@@ -295,6 +325,7 @@ class PreModelContext:
     webflow_verification_context: str = ""
     bill_broker_context: str = ""
     legislator_scorecard_context: str = ""
+    ask: AskTurn | None = None  # set instead of answering: the voter is asked which session first (VOTEBOT-95)
 
 
 @dataclass
@@ -305,6 +336,7 @@ class StreamChunkData:
     done: bool = False
     citations: list[Citation] | None = None
     metadata: ResponseMetadata | None = None
+    pending_choice: dict | None = None  # on the final chunk of a which-session question: what to store for the next message
 
 
 class VoteBotAgent:
@@ -1081,6 +1113,7 @@ class VoteBotAgent:
         page_url: str | None = None,
         scroll_depth: float | None = None,
         time_on_page: int | None = None,
+        voter_choice: VoterChoice | None = None,
     ) -> AsyncIterator[StreamChunkData]:
         """
         Process a message and stream the response.
@@ -1178,8 +1211,52 @@ class VoteBotAgent:
             return
 
         # Steps 1 to 2h: retrieval and every lookup that does not read its result, started together (VOTEBOT-47)
-        pre = await self._gather_premodel_context(message, page_context, conversation_history, timings)
+        pre = await self._gather_premodel_context(
+            message, page_context, conversation_history, timings, voter_choice=voter_choice
+        )
         retrieval_result = pre.retrieval_result
+        if pre.ask is not None:
+            # Two sessions have this bill number and the page names none: the reply IS the question (fixed text, no model)
+            timings.mark("first_token")
+            yield StreamChunkData(text=pre.ask.text, done=False)
+            yield StreamChunkData(
+                text="",
+                done=True,
+                citations=[],
+                metadata=ResponseMetadata(
+                    model="fixed",
+                    tokens_used=0,
+                    retrieval_count=0,
+                    latency_ms=int((time.perf_counter() - _start_time) * 1000),
+                ),
+                pending_choice=pre.ask.pending,
+            )
+            self._log_query(
+                session_id=session_id,
+                message=message,
+                result=AgentResult(
+                    response=pre.ask.text, citations=[], confidence=CACHED_ANSWER_CONFIDENCE, requires_human=False,
+                    tokens_used=0, retrieval_count=0,
+                ),
+                page_context=page_context,
+                channel=channel,
+                start_time=_start_time,
+                human_active=human_active,
+                client_ip=client_ip,
+                user_agent=user_agent,
+                visitor_id=visitor_id,
+                conversation_id=conversation_id,
+                session_message_index=session_message_index,
+                conversation_message_index=conversation_message_index,
+                entry_referrer=entry_referrer,
+                page_url=page_url,
+                scroll_depth=scroll_depth,
+                time_on_page=time_on_page,
+                retrieval_result=None,
+                button_type=effective_button,
+                timings=timings,
+            )
+            return
         retrieved_context = pre.retrieved_context
         rag_confidence = pre.rag_confidence
         bill_info_context = pre.bill_info_context
@@ -1206,6 +1283,8 @@ class VoteBotAgent:
         # 6. retrieved_context (RAG results)
         full_context = retrieved_context
         if bill_info_context:
+            if voter_choice is not None and voter_choice.fresh:
+                bill_info_context = f"The voter chose the {voter_choice.candidate.session_code} session of {voter_choice.candidate.gov_id}.\n\n{bill_info_context}"
             full_context = f"{retrieved_context}\n\n{bill_info_context}"
         if legislator_info_context:
             full_context = f"{full_context}\n\n{legislator_info_context}"
@@ -1256,6 +1335,8 @@ class VoteBotAgent:
                 page_context,
                 page_url_for=lambda result: self._own_page_url(page_context, result),
                 page_bill_in_context=bool(bill_info_context),
+                bill_candidates=retrieval_result.bill_candidates,
+                voter_choice=voter_choice,
             )
         async for chunk in self.llm.stream(
             messages=messages,
@@ -1406,6 +1487,7 @@ class VoteBotAgent:
         page_context: PageContext,
         conversation_history: list[dict] | None,
         timings: PhaseTimings,
+        voter_choice: VoterChoice | None = None,
     ) -> PreModelContext:
         """Retrieval, and every lookup that does not read its result, run at the same time (VOTEBOT-47).
 
@@ -1434,9 +1516,15 @@ class VoteBotAgent:
             lookups.append(task)
             return task
 
+        carried: list[BillCandidate] = []  # the bills retrieval matched for a typed number (filled once retrieval is in)
+        resolution = BillResolution()
+
         async def prefetch_bill_info() -> tuple[str, int]:
             began = time.perf_counter()
-            context = await self._prefetch_bill_info(message, page_context, conversation_history)
+            context = await self._prefetch_bill_info(
+                message, page_context, conversation_history,
+                bill_candidates=carried, voter_choice=voter_choice, resolution=resolution,
+            )  # fmt: skip
             return context, int((time.perf_counter() - began) * 1000)
 
         try:
@@ -1449,7 +1537,10 @@ class VoteBotAgent:
             )
 
             bill_info_task = None
-            if self._should_use_bill_votes_tool(1.0, message, page_context, conversation_history):
+            # A typed number on a general page with no session: the bills retrieval matches say which session, so the
+            # pre-fetch waits for retrieval (it still runs at the same time as the other lookups).
+            waits_for_retrieval = self._bill_session_comes_from_retrieval(message, page_context, voter_choice)
+            if not waits_for_retrieval and self._should_use_bill_votes_tool(1.0, message, page_context, conversation_history):
                 bill_info_task = start("bill_info_prefetch", prefetch_bill_info)
 
             if self.settings.bill_filter_key == "ocd_bill_id":
@@ -1503,6 +1594,7 @@ class VoteBotAgent:
                 retrieved_context = "\n\n".join([*retrieval_result.notes, retrieved_context])
             rag_confidence = self._calculate_rag_confidence(retrieval_result)
             pre = PreModelContext(retrieval_result, retrieved_context, rag_confidence)
+            carried.extend(retrieval_result.bill_candidates)
 
             # Step 2b: the live bill info (a vote question, a named bill, a status question on a bill page)
             if bill_info_task is None and self._should_use_bill_votes_tool(
@@ -1514,6 +1606,9 @@ class VoteBotAgent:
                 # Tool counts as "used" only if prefetch actually returned live data -- an empty result means the
                 # resolution didn't find a bill or OpenStates had nothing.
                 pre.bill_votes_tool_used = bool(pre.bill_info_context)
+                if resolution.ask is not None:
+                    pre.ask = await self._build_ask(message, resolution)
+                    return pre
                 if pre.bill_info_context:
                     logger.info(
                         "Pre-fetched bill info for streaming",
@@ -1551,6 +1646,72 @@ class VoteBotAgent:
             return pre
         finally:
             await cancel_and_wait(lookups)
+
+    def _bill_session_comes_from_retrieval(
+        self, message: str, page_context: PageContext, voter_choice: VoterChoice | None
+    ) -> bool:
+        """True when the session of a typed bill number can only come from what retrieval matched (VOTEBOT-95): the
+        canonical-id index, a general page that names no session, a bill number in the message, and no fresh answer."""
+        return bool(
+            self.settings.bill_filter_key == "ocd_bill_id"
+            and page_context.type == "general"
+            and not page_context.session
+            and not (voter_choice is not None and voter_choice.fresh)
+            and find_bill_reference(message, whole_word=False)
+        )
+
+    async def _build_ask(self, message: str, resolution: BillResolution) -> AskTurn:
+        """The which-session question for the candidates the pre-fetch could not choose between. One read of the state's
+        session list (3 s at most) words it; without the list the plain session codes are used."""
+        sessions: dict[str, dict] = {}
+        try:
+            entries = await asyncio.wait_for(
+                self.bill_votes.get_jurisdiction_sessions(resolution.state),
+                min(ASK_SESSION_LIST_SECONDS, _enrichment_budget_left()),
+            )
+            sessions = {str(e["identifier"]): e for e in entries}
+        except Exception as e:  # noqa: BLE001 -- the question is asked anyway, with the codes
+            resolution.fallback_reasons.append("session_list_error")
+            logger.warning("session_list_error", error_type=type(e).__name__)
+        text, pending = build_question(resolution.state, resolution.bill_number, resolution.ask.candidates, sessions)
+        pending["original_message"] = message
+        logger.info(
+            "bill_resolution",
+            ask_outcome="asked",
+            state=resolution.state,
+            candidates=len(resolution.ask.candidates),
+            fallback_reasons=resolution.fallback_reasons,
+        )
+        return AskTurn(text, pending)
+
+    async def initial_bill_search(self, words: str, state: str) -> list[BillCandidate]:
+        """The ONE search after an unclear reply (decision 11): bills of the question's state that fit the voter's words,
+        one per bill, each with its own session. Fails to an empty list (the caller then lists the stored candidates)."""
+        try:
+            results = await asyncio.wait_for(
+                self.retrieval.vector_store.query(
+                    query=words,
+                    top_k=30,
+                    filter={"document_type": "bill-text", "jurisdiction": state.upper()},
+                ),
+                INITIAL_SEARCH_SECONDS,
+            )
+        except Exception as e:  # noqa: BLE001 -- never an error for the voter
+            logger.warning("initial_search_error", error_type=type(e).__name__)
+            return []
+        found: dict[str, BillCandidate] = {}
+        for r in results:
+            meta = r.metadata or {}
+            ocd_id = meta.get("ocd_bill_id")
+            if ocd_id and ocd_id not in found and r.score >= INITIAL_SEARCH_MIN_SCORE:
+                found[ocd_id] = BillCandidate(
+                    ocd_bill_id=ocd_id,
+                    gov_id=str(meta.get("gov_id") or ""),
+                    jurisdiction=state.upper(),
+                    session_code=meta.get("session_code") or None,
+                    title=meta.get("bill_title") or meta.get("title") or None,
+                )
+        return list(found.values())
 
     def _extract_page_info(self, page_context: PageContext) -> dict:
         """Extract page info dict from PageContext."""
@@ -2103,6 +2264,9 @@ class VoteBotAgent:
         message: str,
         page_context: PageContext,
         conversation_history: list[dict] | None = None,
+        bill_candidates: list[BillCandidate] | None = None,
+        voter_choice: VoterChoice | None = None,
+        resolution: BillResolution | None = None,
     ) -> str:
         """
         Pre-fetch bill info for streaming responses.
@@ -2169,6 +2333,13 @@ class VoteBotAgent:
                     )
                     break
 
+        # A bill the voter just picked from the which-session question or list IS the bill (its own number and state)
+        if voter_choice is not None and voter_choice.fresh and not on_bill_page:
+            picked = voter_choice.candidate
+            picked_reference = find_bill_reference(picked.gov_id, whole_word=False)
+            bill_identifier = picked_reference.compact if picked_reference else picked.gov_id.replace(" ", "")
+            jurisdiction = picked.jurisdiction or jurisdiction
+
         # Webflow CMS via slug (legacy index). When we're on a bill page, CMS is
         # the authoritative source for identifier, jurisdiction, AND session-
         # code (e.g. FL "2026D" — current-year inference would 404 these).
@@ -2214,21 +2385,32 @@ class VoteBotAgent:
         if not jurisdiction:
             jurisdiction = page_context.jurisdiction or "US"
 
-        # Session priority: page_context (widget-provided) → CMS session-code →
-        # current-year fallback. The year fallback only applies when the CMS
-        # has nothing — never used to override CMS truth.
-        session = (
-            getattr(page_context, "session", None)
-            or session_from_cms
+        # Session precedence (utils/bill_choice.py, one rule, shared with the get_bill tool): page_context (widget) or CMS
+        # session-code, else the bill the voter picked, else the one bill Pinecone matched (its OWN session), else ask the
+        # voter when several sessions fit, and only as the last resort the clock-year guess.
+        decision = decide_session(
+            page_session=getattr(page_context, "session", None) or session_from_cms,
+            jurisdiction=jurisdiction,
+            bill_identifier=bill_identifier,
+            candidates=bill_candidates,
+            choice=voter_choice,
         )
-        if not session:
-            from datetime import datetime
-            year = datetime.now().year
-            if jurisdiction and jurisdiction.upper() == "US":
-                congress_number = (year - 2025) // 2 + 119
-                session = str(congress_number)
-            else:
-                session = str(year)
+        logger.info(
+            "bill_resolution",
+            source=decision.source,
+            state=jurisdiction,
+            selected_session=decision.session,
+            candidates=len(bill_candidates or []),
+            fallback_reasons=[decision.reason] if decision.reason else [],
+        )
+        if decision.source == "ask" and not openstates_url_from_cms:
+            if resolution is not None:
+                reference_now = find_bill_reference(message, whole_word=False)
+                resolution.ask = decision
+                resolution.state = (jurisdiction or "").upper()
+                resolution.bill_number = f"{reference_now.prefix} {reference_now.number}" if reference_now else bill_identifier
+            return ""
+        session = decision.session or ""
 
         logger.info(
             "Pre-fetching bill info for streaming",
@@ -2250,6 +2432,7 @@ class VoteBotAgent:
                     jurisdiction=jurisdiction,
                     session=session,
                     bill_identifier=bill_identifier,
+                    **({"exact_session": True} if decision.exact else {}),  # a session from the data or the voter
                 )
 
             if result and result.found:

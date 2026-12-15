@@ -165,6 +165,7 @@ class BillVotesService:
         jurisdiction: str,
         session: str,
         bill_identifier: str,
+        exact_session: bool = False,
     ) -> BillInfoResult | None:
         """
         Get full bill information from OpenStates.
@@ -173,6 +174,8 @@ class BillVotesService:
             jurisdiction: State code (e.g., 'va', 'fl', 'us')
             session: Session identifier (e.g., '2025', '119')
             bill_identifier: Bill identifier (e.g., 'HB 2724')
+            exact_session: the session came from the matched bill or from the voter's choice (VOTEBOT-95): only that
+                session is asked, never an older year (another session's bill with the same number would be a wrong answer)
 
         Returns:
             BillInfoResult with full bill details or None if not found
@@ -183,7 +186,7 @@ class BillVotesService:
         sessions_to_try = [session]
 
         # For state bills, also try previous years if not found
-        if jurisdiction.lower() != "us":
+        if jurisdiction.lower() != "us" and not exact_session:
             try:
                 year = int(session)
                 # Add previous 2 years as fallback
@@ -237,6 +240,26 @@ class BillVotesService:
             votes=[],
             found=False,
         )
+
+    async def get_jurisdiction_sessions(self, jurisdiction: str) -> list[dict]:
+        """The state's legislative sessions as the data service lists them: [{identifier, name, start_date, end_date}].
+
+        Read only to word the which-session question and to read the voter's answer (VOTEBOT-95); never decides which
+        bill is used. Empty on any failure (the question is then asked with the plain session codes)."""
+        url = f"{self.api_base}/jurisdictions/{jurisdiction.lower()}"
+        try:
+            async with self._client() as client:
+                response = await client.get(
+                    url,
+                    headers={"accept": "application/json", **openstates_headers(self.settings)},
+                    params=[("include", "legislative_sessions")],
+                )
+                response.raise_for_status()
+                sessions = response.json().get("legislative_sessions") or []
+        except Exception as e:  # noqa: BLE001 -- the question is still asked without names
+            logger.warning("session_list_error", error_type=type(e).__name__)
+            return []
+        return [s for s in sessions if isinstance(s, dict) and s.get("identifier")]
 
     async def _fetch_bill_info(
         self,

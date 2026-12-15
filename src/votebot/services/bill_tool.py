@@ -19,11 +19,11 @@ import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
 from typing import Any
 
 import structlog
 
+from votebot.utils.bill_choice import BillCandidate, VoterChoice, clock_year_session, decide_session
 from votebot.utils.bill_numbers import find_bill_reference
 from votebot.utils.jurisdictions import STATE_NAME_TO_CODE
 
@@ -114,11 +114,6 @@ def _cut(value: Any, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
-def _default_session(state: str) -> str:
-    year = datetime.now().year
-    return str((year - 2025) // 2 + 119) if state == "us" else str(year)  # same inference as the pre-fetch
-
-
 class BillTool:
     """Runs `get_bill` for one chat message. Built per message so the page context is that message's."""
 
@@ -128,8 +123,13 @@ class BillTool:
         page_context: Any = None,
         page_url_for: Callable[[Any], str | None] | None = None,
         page_bill_in_context: bool = False,
+        bill_candidates: list[BillCandidate] | None = None,
+        voter_choice: VoterChoice | None = None,
     ):
         self.service = bill_votes_service
+        # What the pre-fetch used to settle the session of a typed number (VOTEBOT-95): the same rule decides here
+        self.bill_candidates = bill_candidates or []
+        self.voter_choice = voter_choice
         self.page_context = page_context
         self.page_url_for = page_url_for
         # True when the pre-fetch already put the page's bill into the prompt: a call for that same bill is not fetched again
@@ -150,7 +150,7 @@ class BillTool:
         refusal = self._parse(raw_arguments)
         if isinstance(refusal, ToolOutcome):
             return refusal
-        state, reference, session = refusal
+        state, reference, session, exact = refusal
 
         if self._is_the_page_bill(state, reference, session):
             logger.info("get_bill audit", state=state, bill_id=reference.compact, results=0, page_bill=True)
@@ -164,7 +164,8 @@ class BillTool:
                 forms.append(compact)
         result = None
         for form in forms:
-            result = await self.service.get_bill_info(jurisdiction=state, session=session, bill_identifier=form)
+            extra = {"exact_session": True} if exact else {}  # a session from the data or the voter: no older years
+            result = await self.service.get_bill_info(jurisdiction=state, session=session, bill_identifier=form, **extra)
             if result is not None and result.found:
                 break
         found = bool(result is not None and result.found)
@@ -173,7 +174,7 @@ class BillTool:
             return ToolOutcome(_block({"found": False, "state": state.upper(), "bill": reference.compact, "session": session}))
         return ToolOutcome(self._format(result), results=1)
 
-    def _parse(self, raw_arguments: str | dict | None) -> tuple[str, Any, str] | ToolOutcome:
+    def _parse(self, raw_arguments: str | dict | None) -> tuple[str, Any, str, bool] | ToolOutcome:
         """Validated (state, bill reference, session), or the refusal to give back. Arguments are never logged."""
         refuse = lambda why: ToolOutcome(_block({"error": why}))  # noqa: E731
         try:
@@ -202,11 +203,19 @@ class BillTool:
         session = (values["session"] or "").strip()
         if session and not _SESSION_PATTERN.match(session):
             return refuse("session must look like '2027'")
+        exact = False
         if not session:
             page = self.page_context
             on_page_state = bool(page and getattr(page, "session", None) and (getattr(page, "jurisdiction", "") or "").lower() == state)
-            session = page.session if on_page_state else _default_session(state)
-        return state, reference, session
+            decision = decide_session(
+                page_session=page.session if on_page_state else None,
+                jurisdiction=state,
+                bill_identifier=reference.compact,
+                candidates=self.bill_candidates,
+                choice=self.voter_choice,
+            )  # the pre-fetch's own rule; "ask" cannot be asked from inside a tool call, so it ends at the clock year too
+            session, exact = (decision.session, decision.exact) if decision.session else (clock_year_session(state), False)
+        return state, reference, session, exact
 
     def _is_the_page_bill(self, state: str, reference: Any, session: str) -> bool:
         """The same state, bill AND session as the page's bill (a number repeats across sessions), and the pre-fetch has it."""
