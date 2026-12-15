@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 
 logger = structlog.get_logger()
 
+PICK_TEMPERATURE = 0.3  # the reading of a reply to a which-one question (VOTEBOT-110); the value the Q0 comparison ran with
 HEALTH_OK_TTL = 60.0  # a healthy check is not repeated for this long
 HEALTH_FAIL_TTL = 10.0  # a failed one is retried sooner, so a recovery shows quickly
 
@@ -105,6 +106,15 @@ class StreamChunk:
     text: str
     done: bool = False
     web_search_used: bool = False
+
+
+class PickError(Exception):
+    """The model's answer to `pick_one` was not exactly one well-formed `pick` call (VOTEBOT-110). `reason` is a code,
+    never text from the model or the voter."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
 
 
 class LLMService:
@@ -836,6 +846,40 @@ class LLMService:
                     if chunk.choices[0].finish_reason:
                         yield StreamChunk(text="", done=True)
                         break
+
+    async def pick_one(self, instructions: str, user_input: str, choices: list[str]) -> str:
+        """One forced function call that picks exactly one of `choices` (VOTEBOT-110, arm M reply reading).
+
+        The only tool is the strict function `pick` whose argument is an enum of `choices`, forced by `tool_choice`, one
+        call at most, no web search. Returns the `choice` of the single call. Raises `PickError` when the answer is not
+        exactly one well-formed `pick` call; an API error propagates. The caller owns the timeout (it cancels this call).
+        """
+        tool = {
+            "type": "function", "name": "pick", "description": "Record which listed item the voter chose.", "strict": True,
+            "parameters": {
+                "type": "object", "properties": {"choice": {"type": "string", "enum": list(choices)}},
+                "required": ["choice"], "additionalProperties": False,
+            },
+        }
+        response = await self.client.responses.create(
+            model=self.model, instructions=instructions, input=user_input, tools=[tool],
+            tool_choice={"type": "function", "name": "pick"}, parallel_tool_calls=False,
+            max_output_tokens=60, temperature=PICK_TEMPERATURE,
+        )
+        calls = [item for item in (getattr(response, "output", None) or []) if getattr(item, "type", "") == "function_call"]
+        if not calls:
+            raise PickError("no_call")
+        if len(calls) > 1:
+            raise PickError("multiple_calls")
+        if getattr(calls[0], "name", "") != "pick":
+            raise PickError("wrong_function")
+        try:
+            choice = json.loads(calls[0].arguments)["choice"]
+        except (TypeError, ValueError, KeyError):
+            raise PickError("bad_arguments") from None
+        if not isinstance(choice, str):
+            raise PickError("bad_arguments")
+        return choice
 
     async def health_check(self) -> bool:
         """

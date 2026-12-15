@@ -13,7 +13,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query
 from votebot.api.schemas.chat import PageContext
 from votebot.config import get_settings
 from votebot.core.agent import CACHED_ANSWER_CONFIDENCE, VoteBotAgent
-from votebot.utils.bill_choice import ECHO_CHARS, BillCandidate, VoterChoice, clean, list_turn, read_reply, same_bill
+from votebot.utils.bill_choice import ECHO_CHARS, BillCandidate, VoterChoice, clean, list_turn, read_reply_model, same_bill
 from votebot.utils.bill_numbers import find_bill_reference
 from votebot.services.redis_store import get_redis_store
 from votebot.services.slack import get_slack_service, SlackService
@@ -727,6 +727,18 @@ async def handle_context_update(session_id: str, payload: dict):
     )
 
 
+def _reply_picker():
+    """The model call that reads a reply to a stored which-one question: VoteBot's own LLM service (VOTEBOT-110)."""
+    from votebot.services.llm import LLMServiceFactory
+
+    return LLMServiceFactory.get_instance().pick_one
+
+
+async def _picker_or_failure(instructions: str, request: str, ids: list[str]) -> str:
+    """Looked up per call, so a service that cannot be built is a model failure, which falls back to arm F."""
+    return await _reply_picker()(instructions, request, ids)
+
+
 async def _answer_unclear_reply(session_id: str, pending: dict, reply: str) -> None:
     """A short reply that is not a choice (decision 11): ONE initial search and a list, the list once more, then the stop.
     Fixed text, no model call; the original question stays unanswered until the voter picks."""
@@ -873,7 +885,7 @@ async def handle_user_message(
     if session and session.get("pending_choice"):
         pending = session["pending_choice"]
         manager.update_session(session_id, pending_choice=None)
-        reading = read_reply(pending, message)
+        reading = await read_reply_model(pending, message, _picker_or_failure)
         if reading.kind == "choice":
             chosen = reading.candidate
             voter_choice = VoterChoice(chosen, fresh=True)
