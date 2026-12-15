@@ -146,6 +146,14 @@ class TestQuestionAndChoice:
             say(conn, "What about HB 7 in Virginia?")
             assert FakeAgent.calls[-1]["voter_choice"] is None and session()["chosen_entities"] is None
 
+    def test_a_followup_about_the_same_digits_with_another_prefix_drops_the_choice(self, client):
+        with connect(client) as conn:
+            conn.receive_json()
+            asked(conn)
+            say(conn, "2027")
+            say(conn, "And what about HB 14 in Virginia?")
+            assert FakeAgent.calls[-1]["voter_choice"] is None and session()["chosen_entities"] is None
+
     def test_a_page_change_drops_the_question_and_the_choice(self, client):  # acceptance 15
         with connect(client) as conn:
             conn.receive_json()

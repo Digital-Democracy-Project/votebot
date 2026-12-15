@@ -89,6 +89,19 @@ class TestDecideSession:
         assert decide([]).session == clock_year_session("VA")
         assert decide([], jurisdiction="US").session == clock_year_session("us")
 
+    def test_the_same_digits_with_another_prefix_are_another_bill(self):
+        hb = BillCandidate("ocd-bill/hb", "HB 14", "VA", "2027", "x")
+        assert decide([hb], bill_identifier="HJ14").source == "year_guess"  # HB 14 is not HJ 14
+        assert decide([VA26, hb, VA27], bill_identifier="HJ14").source == "ask"
+        assert [c.ocd_bill_id for c in decide([VA26, hb, VA27], bill_identifier="HJ14").candidates] == ["ocd-bill/va26", "ocd-bill/va27"]
+        assert decide([VA26, VA27], bill_identifier="HB14", choice=VoterChoice(VA27, fresh=True)).source == "year_guess"
+        assert decide([VA26, VA27], bill_identifier="HJ14", choice=VoterChoice(VA27)).session == "2027"
+
+    def test_a_spelled_out_house_bill_matches_either_stored_spelling(self):
+        h = BillCandidate("ocd-bill/h", "H 3003", "SC", "2027-2028", "x")
+        assert decide([h], jurisdiction="SC", bill_identifier="HB3003").session == "2027-2028"
+        assert decide([h], jurisdiction="SC", bill_identifier="H3003").session == "2027-2028"
+
     def test_another_states_candidate_is_ignored(self):
         assert decide([NV84], jurisdiction="VA", bill_identifier="AB12").source == "year_guess"
 
@@ -393,7 +406,7 @@ class TestOneRuleForPrefetchAndTool:
         await h.ask("What happened to AB 12 in Nevada?")
         assert len(seen) == 2 and seen[0]["candidates"] == seen[1]["candidates"] == [NV84]
 
-    async def test_get_bill_with_two_sessions_and_no_answer_falls_to_the_clock_year(self):
+    async def test_get_bill_with_two_sessions_and_no_answer_makes_no_lookup_and_never_guesses(self):
         calls = []
 
         async def get_bill_info(jurisdiction, session, bill_identifier, **kw):
@@ -401,7 +414,18 @@ class TestOneRuleForPrefetchAndTool:
             return None
 
         service = SimpleNamespace(get_bill_info=get_bill_info, settings=SimpleNamespace(ddp_site_base_url=None))
-        await BillTool(service, PageContext(type="general"), bill_candidates=[VA26, VA27]).run({"state": "va", "bill": "HJ 14"})
+        outcome = await BillTool(service, PageContext(type="general"), bill_candidates=[VA26, VA27]).run({"state": "va", "bill": "HJ 14"})
+        assert calls == [] and outcome.ok and "more than one session" in outcome.text
+
+    async def test_get_bill_with_no_candidates_still_uses_the_clock_year(self):
+        calls = []
+
+        async def get_bill_info(jurisdiction, session, bill_identifier, **kw):
+            calls.append((session, kw))
+            return None
+
+        service = SimpleNamespace(get_bill_info=get_bill_info, settings=SimpleNamespace(ddp_site_base_url=None))
+        await BillTool(service, PageContext(type="general")).run({"state": "va", "bill": "HJ 14"})
         assert calls[0] == (clock_year_session("va"), {})
 
     async def test_get_bill_with_the_voters_choice_asks_that_session(self):

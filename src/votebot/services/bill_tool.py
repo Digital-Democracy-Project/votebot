@@ -213,7 +213,9 @@ class BillTool:
                 bill_identifier=reference.compact,
                 candidates=self.bill_candidates,
                 choice=self.voter_choice,
-            )  # the pre-fetch's own rule; "ask" cannot be asked from inside a tool call, so it ends at the clock year too
+            )  # the pre-fetch's own rule
+            if decision.source == "ask":  # several sessions and the voter has not said which: no lookup, never a guess
+                return ToolOutcome(_block({"note": "This bill number exists in more than one session and the voter has not said which one. Ask the voter which session; do not guess."}))
             session, exact = (decision.session, decision.exact) if decision.session else (clock_year_session(state), False)
         return state, reference, session, exact
 

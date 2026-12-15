@@ -13,7 +13,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query
 from votebot.api.schemas.chat import PageContext
 from votebot.config import get_settings
 from votebot.core.agent import CACHED_ANSWER_CONFIDENCE, VoteBotAgent
-from votebot.utils.bill_choice import ECHO_CHARS, BillCandidate, VoterChoice, clean, list_turn, read_reply
+from votebot.utils.bill_choice import ECHO_CHARS, BillCandidate, VoterChoice, clean, list_turn, read_reply, same_bill
 from votebot.utils.bill_numbers import find_bill_reference
 from votebot.services.redis_store import get_redis_store
 from votebot.services.slack import get_slack_service, SlackService
@@ -895,8 +895,7 @@ async def handle_user_message(
     elif session and (session.get("chosen_entities") or {}).get("bill_session"):
         earlier = BillCandidate.from_dict(session["chosen_entities"]["bill_session"])
         named = find_bill_reference(message, whole_word=False)
-        digits = lambda text: "".join(ch for ch in text or "" if ch.isdigit())  # noqa: E731
-        if named is not None and digits(named.number) != digits(earlier.gov_id):
+        if named is not None and not same_bill(earlier.gov_id, named.compact):
             manager.update_session(session_id, chosen_entities=None)  # a different bill number drops the choice
         else:
             voter_choice = VoterChoice(earlier, fresh=False)

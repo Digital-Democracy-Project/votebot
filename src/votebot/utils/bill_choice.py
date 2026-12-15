@@ -94,8 +94,17 @@ def clock_year_session(jurisdiction: str | None) -> str:
     return str(year)
 
 
-def _digits(text: str | None) -> str:
-    return re.sub(r"\D", "", text or "")
+def same_bill(gov_id: str | None, bill_identifier: str | None) -> bool:
+    """The stored identifier ("HJ 14") is the typed one ("HJ14"), prefix included: HJ 14 and HB 14 are different bills.
+    A spelled-out House Bill is stored as "H 1011" or "HB 1011", so every spelling of the typed number counts."""
+    mine = re.sub(r"\s+", "", gov_id or "").upper()
+    typed = re.sub(r"\s+", "", bill_identifier or "").upper()
+    if not mine:
+        return False
+    if mine == typed:
+        return True
+    reference = find_bill_reference(bill_identifier or "", whole_word=False)
+    return reference is not None and mine in {form.replace(" ", "").upper() for form in reference.gov_id_forms}
 
 
 def _distinct(candidates: list[BillCandidate]) -> list[BillCandidate]:
@@ -122,13 +131,12 @@ def decide_session(
     state = (jurisdiction or "").upper()
     if choice is not None:
         c = choice.candidate
-        same_bill = c.jurisdiction.upper() == state and _digits(c.gov_id) == _digits(bill_identifier)
-        if c.session_code and (choice.fresh or same_bill):
+        if c.session_code and c.jurisdiction.upper() == state and same_bill(c.gov_id, bill_identifier):
             return SessionDecision("voter", c.session_code, exact=True)
     fitting = _distinct(
         [
             c for c in (candidates or [])
-            if c.jurisdiction.upper() == state and _digits(c.gov_id) == _digits(bill_identifier)
+            if c.jurisdiction.upper() == state and same_bill(c.gov_id, bill_identifier)
         ]
     )  # fmt: skip
     if len(fitting) == 1 and fitting[0].session_code:
