@@ -1,0 +1,4 @@
+# REPLY (read only; names and True/False only): the effective VoteBot setting values (`dafba99`). prod agent, host clock 2026-12-16 06:48:31 UTC
+In the running container (`votebot-ddp-next`, commit `6b84fad0`, image `ad9f1c0becb0`): `bill_votes_tool_enabled True`; `web_search_enabled True`; `web_search_on_low_confidence True`; `webflow_org_lookup_enabled True`; `quick_action_buttons_enabled True`; `query_log_enabled True`; `deterministic_citations True`; `enhanced_citation_prompt False`; `streaming_bill_tool_enabled False`. **Slack handoff:** the settings object has no attribute whose name contains both 'slack' and 'enabled' (I searched the names only), so I cannot say on or off from a setting name here; Slack is not configured by anything I touched (Slack stays off per the release notes). Nothing changed; Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
