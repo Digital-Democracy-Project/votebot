@@ -165,6 +165,10 @@ class BillVersionService:
             )
         return diffs
 
+    async def get_payload(self, ocd_bill_id: str) -> dict | None:
+        """The bill with every version's links and `raw_text`, as api-v3 sends it (`get_bill part=text` reads it); None on failure."""
+        return await self._fetch(ocd_bill_id)
+
     async def _fetch(self, ocd_bill_id: str) -> dict | None:
         try:
             url = f"{openstates_base_url(self.settings)}/bills/ocd-bill/{ocd_bill_id}"

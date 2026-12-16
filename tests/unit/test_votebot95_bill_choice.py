@@ -398,7 +398,8 @@ class TestOneRuleForPrefetchAndTool:
             calls.append((jurisdiction, session, bill_identifier, exact_session))
             return BillInfoResult("b", bill_identifier, jurisdiction.upper(), "T", None, session, None, None, [], [], [], found=True)
 
-        service = SimpleNamespace(get_bill_info=get_bill_info, settings=SimpleNamespace(ddp_site_base_url=None))
+        service = SimpleNamespace(get_bill_info=get_bill_info, settings=SimpleNamespace(ddp_site_base_url=None),
+                                  format_bill_info_document=lambda *a, **k: "RECORD")  # the tool now renders through the service
         tool = BillTool(service, PageContext(type="general"), bill_candidates=[NV84])
         outcome = await tool.run({"state": "nv", "bill": "AB 12"})
         assert outcome.ok and calls == [("nv", "84", "AB12", True)]
