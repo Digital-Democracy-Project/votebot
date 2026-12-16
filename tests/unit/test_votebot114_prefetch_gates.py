@@ -125,7 +125,11 @@ class TestTheNonStreamingToolPathFollowsTheSameFunction:
 
         agent.llm = SimpleNamespace(complete=complete)
         agent.bill_votes = SimpleNamespace()
+        calls = []
+        real = agent._should_use_bill_votes_tool
+        agent._should_use_bill_votes_tool = lambda *a, **k: calls.append(a) or real(*a, **k)  # a spy on the one function
         await agent.process_message(message=message, session_id="s", page_context=page)
+        assert len(calls) == 1 and calls[0][0] == message  # the REST path asked the shared function, once
         assert seen["enable_bill_votes"] is expected
         assert agent._should_use_bill_votes_tool(message, page, None) is expected
 

@@ -2077,8 +2077,8 @@ class VoteBotAgent:
         pre-fetch and the non-streaming tool path).
 
         With the bill votes tool enabled in settings, the record is fetched when the voter is on a bill page (always:
-        the page's bill), when a bill number is typed in the message, or when a USER message among the last six typed
-        one (a follow-up like "and the House?"). No word in the message decides it: not a vote word, not a status
+        the page's bill), when a bill number is typed in the message, or when a USER message among the last six messages
+        typed one (a follow-up like "and the House?"; the same window `_prefetch_one_bill` reads). No word in the message decides it: not a vote word, not a status
         word, and no retrieval-confidence cutoff.
         """
         if not self.settings.bill_votes_tool_enabled:
