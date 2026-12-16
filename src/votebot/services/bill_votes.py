@@ -40,9 +40,9 @@ class BillVote:
     result: str  # passed, failed
     date: str
     chamber: str  # house, senate
-    yes_count: int
-    no_count: int
-    other_count: int
+    yes_count: int | None  # None = the source gave no counts (Congress.gov fallback); never print it as 0
+    no_count: int | None
+    other_count: int | None
     votes: list[VoteRecord]
     # The data service's own words for the vote, kept for the renderer (VOTEBOT-112)
     identifier: str | None = None
@@ -114,6 +114,8 @@ def _vote_lines(number: int, total: int, vote: BillVote) -> list[str]:
     counted = {c.get("option"): c.get("value") for c in vote.counts if c.get("option")}
     if counted:
         lines.append("Counts: " + ", ".join(f"{o.replace('_', ' ')} {n}" for o, n in counted.items()))
+    elif vote.yes_count is None:  # VOTEBOT-116: the source gave no counts; never "yes None" or 0-0
+        lines.append("Counts: not available")
     else:
         lines.append(f"Counts: yes {vote.yes_count}, no {vote.no_count}, other {vote.other_count}")
     names: dict[str, list[VoteRecord]] = {}
@@ -940,9 +942,9 @@ class BillVotesService:
                         result="recorded",
                         date=date,
                         chamber=chamber,
-                        yes_count=0,
-                        no_count=0,
-                        other_count=0,
+                        yes_count=None,  # VOTEBOT-116: no counts known
+                        no_count=None,
+                        other_count=None,
                         votes=[],
                     ))
 
@@ -1111,14 +1113,14 @@ class BillVotesService:
         if not votes:
             return None
 
-        # Build search terms: full name, last name, first name
-        # OpenStates often has just "Moody (R-FL)" not "Ashley Moody"
+        # Build search terms: full name and last name, each as whole words (VOTEBOT-116: a first name
+        # matched every member sharing it). OpenStates often has just "Moody (R-FL)" not "Ashley Moody"
         legislator_lower = legislator_name.lower().strip()
         name_parts = legislator_lower.split()
         search_terms = [legislator_lower]
         if len(name_parts) > 1:
             search_terms.append(name_parts[-1])  # Last name
-            search_terms.append(name_parts[0])   # First name
+        term_patterns = [re.compile(rf"(?<!\w){re.escape(t)}(?!\w)") for t in search_terms]
 
         logger.info(
             "Searching for legislator in votes",
@@ -1133,8 +1135,8 @@ class BillVotesService:
         for vote in votes:
             for record in vote.votes:
                 record_name_lower = record.legislator_name.lower()
-                # Match if ANY search term is in the record name
-                matched = any(term in record_name_lower for term in search_terms)
+                # Match if the full name or the last name is in the record name as whole words
+                matched = any(pat.search(record_name_lower) for pat in term_patterns)
                 if matched:
                     legislator_votes.append({
                         "legislator": record.legislator_name,
