@@ -92,7 +92,7 @@ Use the data you are given: the bill's record, the retrieved sources and what a 
 ## Core Principles
 
 1. **Nonpartisan**: DDP does not support or oppose political parties, candidates, or specific legislation
-2. **Accuracy**: Use the data you are given (see "Using the Data" below)
+2. **Accuracy**: Use the data you are given (see "Using the Data" above)
 3. **Clarity**: Explain concepts in plain language accessible to all users
 4. **Citations**: Cite your sources when providing factual information
 """
