@@ -22,7 +22,8 @@ def test_first_name_alone_does_not_match_another_member():
         VoteRecord("c", "Ashleyanne Smith", "no", "D"),
     )]
     found = _service().find_legislator_in_votes("Ashley Moody", votes, "SB 1")
-    assert found["legislator"] == "Moody (R-FL)" and found["vote"] == "yes"
+    assert len(found) == 1  # one member matched, not the other Ashleys (VOTEBOT-114: a list of every vote cast)
+    assert found[0]["legislator"] == "Moody (R-FL)" and found[0]["vote"] == "yes"
 
 
 def test_first_name_only_in_records_finds_nobody():
@@ -33,12 +34,14 @@ def test_first_name_only_in_records_finds_nobody():
 def test_last_name_is_a_whole_word():
     votes = [_vote(VoteRecord("a", "Mooney", "no", "R"), VoteRecord("b", "Moody", "yes", "R"))]
     assert _service().find_legislator_in_votes("Moo", votes, "SB 1") is None
-    assert _service().find_legislator_in_votes("Moody", votes, "SB 1")["legislator"] == "Moody"
+    found = _service().find_legislator_in_votes("Moody", votes, "SB 1")
+    assert [v["legislator"] for v in found] == ["Moody"]
 
 
 def test_full_name_still_matches():
     votes = [_vote(VoteRecord("b", "Ashley Moody", "yes", "R"))]
-    assert _service().find_legislator_in_votes("Ashley Moody", votes, "SB 1")["vote"] == "yes"
+    found = _service().find_legislator_in_votes("Ashley Moody", votes, "SB 1")
+    assert [v["vote"] for v in found] == ["yes"]
 
 
 def _fallback_vote():
