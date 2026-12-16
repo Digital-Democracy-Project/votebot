@@ -1,0 +1,18 @@
+## HR 185: T
+**Jurisdiction:** US
+**Session:** 119
+**Chamber:** House
+
+**Votes:** 1 recorded vote(s)
+
+### Amendment
+**Date:** 2026-01-01 | **Chamber:** House | **Result:** PASSED
+**Totals:** Yes: 5, No: 45, Other: 0
+
+**Democratic:** 3 Yes, 23 No, 0 Other
+  Voted Yes: yes000, yes002, yes004
+  Voted No: no000, no002, no004, no006, no008, no010, no012, no014, no016, no018, no020, no022, no024, no026, no028, no030, no032, no034, no036, no038 (+3 more)
+
+**Republican:** 2 Yes, 22 No, 0 Other
+  Voted Yes: yes001, yes003
+  Voted No: no001, no003, no005, no007, no009, no011, no013, no015, no017, no019, no021, no023, no025, no027, no029, no031, no033, no035, no037, no039 (+2 more)

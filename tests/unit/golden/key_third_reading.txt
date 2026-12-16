@@ -1,0 +1,18 @@
+## HR 185: T
+**Jurisdiction:** US
+**Session:** 119
+**Chamber:** House
+
+**Votes:** 1 recorded vote(s)
+
+### Third Reading
+**Date:** 2026-01-01 | **Chamber:** House | **Result:** PASSED
+**Totals:** Yes: 60, No: 45, Other: 5
+
+**Democratic:** 30 Yes, 23 No, 3 Other
+  Voted Yes: yes000, yes002, yes004, yes006, yes008, yes010, yes012, yes014, yes016, yes018, yes020, yes022, yes024, yes026, yes028, yes030, yes032, yes034, yes036, yes038 (+10 more)
+  Voted No: no000, no002, no004, no006, no008, no010, no012, no014, no016, no018, no020, no022, no024, no026, no028, no030, no032, no034, no036, no038 (+3 more)
+
+**Republican:** 30 Yes, 22 No, 2 Other
+  Voted Yes: yes001, yes003, yes005, yes007, yes009, yes011, yes013, yes015, yes017, yes019, yes021, yes023, yes025, yes027, yes029, yes031, yes033, yes035, yes037, yes039 (+10 more)
+  Voted No: no001, no003, no005, no007, no009, no011, no013, no015, no017, no019, no021, no023, no025, no027, no029, no031, no033, no035, no037, no039 (+2 more)
