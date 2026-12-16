@@ -1337,7 +1337,6 @@ class VoteBotAgent:
                 self.bill_votes,
                 page_context,
                 page_url_for=lambda result: self._own_page_url(page_context, result),
-                page_bill_in_context=bool(bill_info_context),
                 bill_candidates=retrieval_result.bill_candidates,
                 voter_choice=voter_choice,
             )

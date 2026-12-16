@@ -114,6 +114,10 @@ class TestSwitchOffIsTodaysBehaviour:
     def test_the_default_is_off(self):
         assert Settings(_env_file=None).streaming_bill_tool_enabled is False
 
+    def test_only_the_production_defaults_file_turns_it_on(self):
+        lines = (Path(__file__).parents[2] / "infrastructure/docker/prod.env.defaults").read_text().splitlines()
+        assert [ln for ln in lines if ln.startswith("STREAMING_BILL_TOOL_ENABLED")] == ["STREAMING_BILL_TOOL_ENABLED=true"]
+
     def test_with_the_switch_on_only_the_tool_and_one_prompt_line_differ(self):
         from votebot.services.bill_tool import BILL_TOOL_DATA_RULE
 
