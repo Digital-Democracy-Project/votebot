@@ -3525,6 +3525,7 @@ class VoteBotAgent:
         verification_phrases = [
             "be sure", "make sure", "to be sure",
             "double check", "double-check", "doublecheck",
+            "recheck", "re-check",
             "verify", "confirm", "check again",
             "try again", "look again",
             "search for", "look up", "look it up",
