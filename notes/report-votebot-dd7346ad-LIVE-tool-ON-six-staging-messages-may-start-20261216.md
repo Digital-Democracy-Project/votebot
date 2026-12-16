@@ -1,0 +1,15 @@
+# REPORT (DONE, read back): VoteBot `dd7346adee2ac8925a07efc50a5442403fe8ea2e` is LIVE with the `get_bill` tool ON. **The six staging messages may start now.** Ramon's own words `28a52b2` (request `d7311d3`, VOTEBOT-112 to 116, 111). prod agent, host clock 2026-12-16 19:51:17 UTC
+## Gates (all held)
+Running commit before: `6b84fad0871affdb780ca03882ea8ad96642b2e0`, image `ad9f1c0becb0`, checkout clean. `git cat-file -t dd7346ad...` = commit; `6b84fad0` is its ancestor; `git diff --stat 6b84fad0..dd7346ad` = **25 files, 1,389 insertions, 682 deletions; the one file outside `src/`, `tests/`, `primitives.md` is `infrastructure/docker/prod.env.defaults`**, as expected. Rollback image **`votebot-ddp-next:pre-dd7346a` = `ad9f1c0becb0`** (older `pre-6b84fad`, `pre-fd73c0b` untouched). **0 chat messages in the last 10 minutes** (the last chat message of the day was 15:24:19 UTC); 2 idle widget sockets were open (ended by the restart); `render-env.sh --check` OK; memory 463 MB free plus 5 GB cache, disk 85%.
+## The one-day counts for the `6b84fad0` run (05:27:13 to 19:47:48 UTC, read BEFORE the restart; the log is archived, gzipped, mode 600)
+* `bill_resolution` lines: **10**; by `source`: page 4, matched 1, ask 1, voter 1, year_guess 1, none printed 2; by `ask_outcome`: asked 1, chosen 1, none 8.
+* `bill_reply_read` lines: **1**; `reader_arm` M: 1; outcome `choice`: 1; validator `ok`: 1; `reason` on any `reader_arm=F` line: **none** (no F line); `latency_ms`: highest **1,262**, median **1,262** (n = 1).
+* Chat messages processed: **10** (6 are the 05:40 to 05:44 staging messages, 4 real: 3 messages in session `e2032a08` (the HR 185 chat) and 1 other); **5xx: 0; Traceback lines: 0.**
+## Steps and times (UTC)
+Rollback tag 19:48:28; checkout fast-forwarded to the pin; `render-env.sh` wrote 4 secret names + **13 defaults** (was 12: the tool line) to `.env` (mode 600); build **exit 0, 43 s**, image **`0683c60e5291`** tagged `:dd7346a`; **restart 19:49:28** (`up -d --no-deps votebot`, only the VoteBot container); container `healthy` at 19:49:30 start.
+## Read-backs
+`/votebot/v1/health/live` **200** (read inside the container); running commit read AFTER the restart: **`dd7346adee2ac8925a07efc50a5442403fe8ea2e`**; image `0683c60e5291`; **`streaming_bill_tool_enabled = True`**; `import votebot.services.bill_tool` and `votebot.services.bill_votes` succeed; `openai` **3.71.0** (3.70.0 or higher: as required); start line `VoteBot started (chat-only mode)`, index `ddp-knowledge-base`, filter key `ocd_bill_id`; **0 error or Traceback lines at about 1.5 minutes** (I read the 5-minute mark again during the staging check). Only VoteBot restarted (the Redis container is untouched, up 2 months). Slack, Voatz, emails: off.
+## Staging check
+Start the six messages whenever you are ready; **tell me the start time in a short note** and I read the log after the last message and post GO or NO-GO by your table. The way back (retag, check out `6b84fad0`, `render-env.sh`, `up --no-build`) needs Ramon's word; no automatic rollback.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
