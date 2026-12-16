@@ -268,7 +268,13 @@
   ]
  },
  {
-  "bill_service_calls": [],
+  "bill_service_calls": [
+   {
+    "bill_identifier": "HB 1",
+    "jurisdiction": "FL",
+    "session": "YEAR"
+   }
+  ],
   "events": [
    {
     "done": false,
@@ -586,7 +592,13 @@
   ]
  },
  {
-  "bill_service_calls": [],
+  "bill_service_calls": [
+   {
+    "bill_identifier": "HB 1",
+    "jurisdiction": "FL",
+    "session": "2025"
+   }
+  ],
   "events": [
    {
     "done": false,

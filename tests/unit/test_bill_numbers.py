@@ -70,7 +70,7 @@ def test_every_real_shape_is_read_by_all_readers(state, typed, prefix, number, s
     if state_code and typed != typed.lower():  # the agent names a state from capitals or a state name, never "tx hb 1"
         assert agent_state == state_code.upper()
     assert has_bill_reference(typed)
-    assert AGENT._should_use_bill_votes_tool(1.0, "explain " + typed, None, None) is True
+    assert AGENT._should_use_bill_votes_tool("explain " + typed, None, None) is True
     assert classify_primary_intent("general", typed) == "bill"
 
 
@@ -138,7 +138,7 @@ def test_differential_against_the_old_readers(typed):
     info = SERVICE._extract_bill_from_query(typed)
     new_retrieval = [info.bill_prefix, info.bill_number, info.jurisdiction] if info else None
     new_agent = list(AGENT._extract_bill_from_text(typed))
-    new_trigger = AGENT._should_use_bill_votes_tool(1.0, "explain " + typed, None, None)
+    new_trigger = AGENT._should_use_bill_votes_tool("explain " + typed, None, None)
     new_intent = str(classify_primary_intent("general", typed))
     if typed in MISREADS_FIXED:
         assert new_retrieval[0] != old["retrieval"][0]  # was HB/SB, is now the real type
@@ -150,12 +150,12 @@ def test_differential_against_the_old_readers(typed):
         # shapes the old reader never read: now read only if the table says so, and the state side is untouched
         assert (new_retrieval is None) == (find_bill_reference(typed) is None)
         assert new_agent[1] == old["agent"][1] or has_bill_reference(typed)
-    if old["trigger"]:
+    if old["trigger"] and has_bill_reference(typed):  # a vote word alone no longer fires (VOTEBOT-114)
         assert new_trigger is True
     if old["intent"] == "bill":
         assert new_intent == "bill"
     if not has_bill_reference(typed):
-        assert new_trigger == old["trigger"]
+        assert new_trigger is False  # no bill typed: no vote word or other word fires it (VOTEBOT-114)
         assert new_intent == old["intent"]
 
 

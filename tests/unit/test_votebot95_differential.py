@@ -5,6 +5,9 @@ existed: for each sample message the exact arguments the agent hands the model s
 call it makes to the bill service (session and identifier) and to retrieval. The same run on the current code must be
 equal. The current year is written as YEAR (the old clock-year guess is part of what is recorded).
 
+VOTEBOT-114 changed two entries by hand (the bill-page "Who is the sponsor?" samples, 5 and 11): only their bill_service_calls
+are different now, one read of the page bill, because a bill page always fetches. Every other entry is as recorded.
+
 Re-record only from code that predates step C:  python tests/unit/test_votebot95_differential.py --record
 """
 

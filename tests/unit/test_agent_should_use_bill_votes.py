@@ -44,7 +44,6 @@ def test_happy_path_user_mentioned_bill_then_followup(agent, general_page_contex
         {"role": "assistant", "content": "HR 7147 is a DHS appropriations bill..."},
     ]
     assert agent._should_use_bill_votes_tool(
-        rag_confidence=0.7,
         message="is it still active?",
         page_context=general_page_context,
         conversation_history=history,
@@ -60,7 +59,6 @@ def test_multi_bill_history_most_recent_user_mention(agent, general_page_context
         {"role": "assistant", "content": "..."},
     ]
     assert agent._should_use_bill_votes_tool(
-        rag_confidence=0.7,
         message="what's the status?",
         page_context=general_page_context,
         conversation_history=history,
@@ -75,7 +73,6 @@ def test_no_bill_anywhere_does_not_fire(agent, general_page_context):
     ]
     # Status keywords alone on a general page should not fire — no bill resolvable.
     assert agent._should_use_bill_votes_tool(
-        rag_confidence=0.7,
         message="what's the status?",
         page_context=general_page_context,
         conversation_history=history,
@@ -90,7 +87,6 @@ def test_bill_only_in_bot_message_does_not_fire(agent, general_page_context):
         {"role": "assistant", "content": "Some recent bills include HR 7147 and HB 1234..."},
     ]
     assert agent._should_use_bill_votes_tool(
-        rag_confidence=0.7,
         message="is it active?",
         page_context=general_page_context,
         conversation_history=history,
@@ -104,7 +100,6 @@ def test_bill_in_user_and_bot_message_fires(agent, general_page_context):
         {"role": "assistant", "content": "HR 7147 is similar to other bills like HB 1234..."},
     ]
     assert agent._should_use_bill_votes_tool(
-        rag_confidence=0.7,
         message="is it active?",
         page_context=general_page_context,
         conversation_history=history,
@@ -125,7 +120,6 @@ def test_bill_beyond_6_turn_window_does_not_fire(agent, general_page_context):
     ]
     # Last 6 turns: turns 3-8, none mention a bill
     assert agent._should_use_bill_votes_tool(
-        rag_confidence=0.7,
         message="what's the status?",
         page_context=general_page_context,
         conversation_history=history,
@@ -139,7 +133,6 @@ def test_ambiguous_reference_does_not_fire(agent, general_page_context):
         {"role": "assistant", "content": "..."},
     ]
     assert agent._should_use_bill_votes_tool(
-        rag_confidence=0.7,
         message="is it active?",
         page_context=general_page_context,
         conversation_history=history,
@@ -150,7 +143,6 @@ def test_ambiguous_reference_does_not_fire(agent, general_page_context):
 def test_backward_compat_no_conversation_history_arg(agent, general_page_context):
     # Call without conversation_history — should use default None and behave as before.
     result = agent._should_use_bill_votes_tool(
-        rag_confidence=0.7,
         message="hello",
         page_context=general_page_context,
     )
@@ -158,14 +150,9 @@ def test_backward_compat_no_conversation_history_arg(agent, general_page_context
     assert result is False
 
 
-# Case 7b: Backward-compat — vote keyword still triggers without conversation_history.
-def test_backward_compat_vote_keyword_still_fires(agent, general_page_context):
-    result = agent._should_use_bill_votes_tool(
-        rag_confidence=0.7,
-        message="how did the senate vote?",
-        page_context=general_page_context,
-    )
-    assert result is True
+# Case 7b (VOTEBOT-114): a vote word alone no longer fires: only a bill page, a typed number or one typed earlier does.
+def test_a_vote_word_alone_does_not_fire(agent, general_page_context):
+    assert agent._should_use_bill_votes_tool(message="how did the senate vote?", page_context=general_page_context) is False
 
 
 # Sanity check: tool_enabled=False short-circuits everything.
@@ -173,7 +160,6 @@ def test_tool_enabled_false_short_circuits(agent, general_page_context):
     agent.settings.bill_votes_tool_enabled = False
     history = [{"role": "user", "content": "tell me about HR 7147"}]
     assert agent._should_use_bill_votes_tool(
-        rag_confidence=0.7,
         message="is it active?",
         page_context=general_page_context,
         conversation_history=history,
@@ -183,8 +169,24 @@ def test_tool_enabled_false_short_circuits(agent, general_page_context):
 # Sanity check: bill identifier in current message fires regardless of history.
 def test_bill_id_in_current_message_fires(agent, general_page_context):
     assert agent._should_use_bill_votes_tool(
-        rag_confidence=0.7,
         message="tell me about HR 1234",
         page_context=general_page_context,
         conversation_history=None,
     ) is True
+
+
+# VOTEBOT-114 acceptance (1) and (3): the page's bill is always fetched, whatever the words; no number, no bill page, no fetch.
+@pytest.mark.parametrize("message", ["who sponsored this?", "which committee is it in?", "hello", "is this good?"])
+def test_on_a_bill_page_every_message_fires(agent, bill_page_context, message):
+    assert agent._should_use_bill_votes_tool(message=message, page_context=bill_page_context) is True
+
+
+@pytest.mark.parametrize("message", ["who sponsored it?", "what is the latest action?", "how did they vote?", "explain"])
+def test_not_a_bill_page_and_no_number_does_not_fire(agent, general_page_context, message):
+    assert agent._should_use_bill_votes_tool(message=message, page_context=general_page_context) is False
+
+
+def test_the_confidence_cutoff_is_gone(agent):
+    import inspect
+
+    assert "rag_confidence" not in inspect.signature(agent._should_use_bill_votes_tool).parameters

@@ -1093,22 +1093,23 @@ class BillVotesService:
         legislator_name: str,
         votes: list[BillVote],
         bill_identifier: str,
-    ) -> dict | None:
+    ) -> list[dict] | None:
         """
-        Search for a legislator's vote in a list of BillVote objects.
+        Search for a legislator's votes in a list of BillVote objects.
 
         This is the core search logic used by both lookup_legislator_vote
         (API-backed) and _prefetch_bill_info (uses already-fetched votes).
 
-        Prioritizes final passage votes over procedural votes.
+        Returns every vote the member cast, in the record's order: no vote is picked or ranked for the model
+        (VOTEBOT-114).
 
         Args:
             legislator_name: Name of the legislator
             votes: List of BillVote objects to search
-            bill_identifier: Bill identifier for the result dict
+            bill_identifier: Bill identifier for the result dicts
 
         Returns:
-            Dict with vote info or None if not found
+            One dict per vote cast, or None if not found
         """
         if not votes:
             return None
@@ -1154,64 +1155,7 @@ class BillVotesService:
             matches_found=len(legislator_votes),
         )
 
-        if not legislator_votes:
-            return None
-
-        # If only one vote, return it
-        if len(legislator_votes) == 1:
-            return legislator_votes[0]
-
-        # Prioritize final passage votes over procedural votes
-        # Final passage indicators (case-insensitive)
-        final_passage_keywords = [
-            "final passage",
-            "passage of the bill",
-            "pass the bill",
-            "on passage",
-            "third reading",
-            "concur in senate amendments",
-            "concur in house amendments",
-            "conference report",
-        ]
-
-        # Procedural vote indicators (lower priority)
-        procedural_keywords = [
-            "motion to commit",
-            "motion to recommit",
-            "motion to table",
-            "cloture",
-            "previous question",
-            "rule for consideration",
-            "motion to proceed",
-        ]
-
-        # Score each vote - higher is better (more likely to be final passage)
-        def score_vote(v):
-            motion_lower = (v.get("motion") or "").lower()
-
-            # Final passage gets highest score
-            for keyword in final_passage_keywords:
-                if keyword in motion_lower:
-                    return 100
-
-            # Procedural gets lowest score
-            for keyword in procedural_keywords:
-                if keyword in motion_lower:
-                    return -100
-
-            # Default score based on date (later is usually more important)
-            return 0
-
-        # Sort by score (descending), then by date (descending)
-        legislator_votes.sort(key=lambda v: (score_vote(v), v.get("date", "")), reverse=True)
-
-        # Return the highest priority vote, but include count of total votes
-        best_vote = legislator_votes[0]
-        if len(legislator_votes) > 1:
-            best_vote["total_votes_on_bill"] = len(legislator_votes)
-            best_vote["note"] = f"This legislator cast {len(legislator_votes)} votes on this bill. Showing the final passage vote."
-
-        return best_vote
+        return legislator_votes or None
 
     async def lookup_legislator_vote(
         self,
@@ -1219,9 +1163,9 @@ class BillVotesService:
         jurisdiction: str,
         session: str,
         bill_identifier: str,
-    ) -> dict | None:
+    ) -> list[dict] | None:
         """
-        Look up how a specific legislator voted on a bill.
+        Look up how a specific legislator voted on a bill (every vote they cast on it).
 
         Uses get_bill_info() which always fetches fresh from OpenStates
         and includes session fallback for state bills.
@@ -1233,7 +1177,7 @@ class BillVotesService:
             bill_identifier: Bill identifier
 
         Returns:
-            Dict with vote info or None if not found
+            One dict per vote cast, or None if not found
         """
         result = await self.get_bill_info(jurisdiction, session, bill_identifier)
         if not result or not result.found:
