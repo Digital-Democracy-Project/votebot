@@ -84,6 +84,12 @@ class TestEveryMemberIsNamed:
         text = render(make_vote("M", {"yes": 2, "no": 1, option: 2}))
         assert f"{option.capitalize()} (2): {option.replace(' ', '')}000 (D); {option.replace(' ', '')}001 (R)" in text
 
+    def test_options_after_yes_and_no_keep_the_order_the_data_gave_them(self):
+        vote = make_vote("M", {"absent": 1, "yes": 1, "excused": 1, "no": 1, "present": 1})
+        lines = [line.split(" (")[0] for line in render(vote).splitlines() if line.endswith(")") or ": " in line]
+        order = [x for x in lines if x in ("Yes", "No", "Absent", "Excused", "Present")]
+        assert order == ["Yes", "No", "Absent", "Excused", "Present"]
+
     def test_an_option_string_nobody_knows_keeps_its_own_text(self):
         assert "Walked out x (1): walked_out_x000" in render(make_vote("M", {"yes": 1, "walked_out_x": 1}))
 

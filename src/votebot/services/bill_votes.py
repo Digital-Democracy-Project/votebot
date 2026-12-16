@@ -119,7 +119,7 @@ def _vote_lines(number: int, total: int, vote: BillVote) -> list[str]:
     names: dict[str, list[VoteRecord]] = {}
     for record in vote.votes:
         names.setdefault(record.vote, []).append(record)
-    options = sorted({*counted, *names}, key=lambda o: (o != "yes", o != "no"))  # yes, no, then the rest as found
+    options = sorted(dict.fromkeys([*counted, *names]), key=lambda o: (o != "yes", o != "no"))  # yes, no, then the rest in the order found
     for option in options:
         records = sorted(names.get(option, []), key=lambda r: (not r.party, r.party or ""))  # stable: parties together
         listed = [
