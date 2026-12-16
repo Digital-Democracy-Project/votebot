@@ -23,8 +23,10 @@ def test_every_prompt_names_support_and_never_info(page_type):
     assert OLD not in prompt
 
 
-def test_the_cannot_answer_instruction_names_support():
-    assert f"If you cannot answer a question, direct users to: {SUPPORT}" in SYSTEM_PROMPT_BASE
+def test_the_cannot_answer_line_is_gone_from_the_base_prompt():
+    """VOTEBOT-115: Ramon dropped the support-email fallback; the base prompt says what is missing instead."""
+    assert "direct users to" not in SYSTEM_PROMPT_BASE
+    assert SUPPORT not in SYSTEM_PROMPT_BASE
 
 
 def test_the_sentence_used_when_the_state_list_is_unknown_names_support():
