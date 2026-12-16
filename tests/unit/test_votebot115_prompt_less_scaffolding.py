@@ -54,8 +54,18 @@ def test_legislator_page_keeps_score_explanation():
     assert "DDP Accountability Score" in _prompt("legislator")
 
 
-def test_held_rules_untouched_until_ramon_answers():
-    """B1 and B4 wait for open question 5."""
-    base = prompts.SYSTEM_PROMPT_BASE
-    assert "Discuss topics outside of Digital Democracy Project" in base
-    assert "If you cannot answer a question, direct users to:" in base
+@pytest.mark.parametrize("page", PAGES)
+def test_narrow_fence_replaces_the_broad_one(page):
+    """Ramon, open question 5: narrow the fence, drop the email line."""
+    p = _prompt(page)
+    assert "Discuss topics outside of Digital Democracy Project" not in p  # B1 gone
+    assert "If you cannot answer a question, direct users to" not in p  # B4 gone
+    assert "## When You Don't Know" not in p
+    assert "do not tell a voter how to vote or which party or candidate to support" in p
+    assert "politely decline requests unrelated to those" in p
+    assert "You may explain civic context, such as how a bill becomes law or what a filibuster is" in p
+    assert "say plainly what is missing: what you looked at and did not find" in p
+
+
+def test_base_prompt_gives_no_email():
+    assert "support@" not in prompts.SYSTEM_PROMPT_BASE
