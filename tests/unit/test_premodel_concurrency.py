@@ -186,31 +186,7 @@ class TestTheBillInfoTrigger:
         await _ask(_agent(rec, delay=0.05))
         assert rec.started["bill_info"] < rec.ended["retrieval"]
 
-    async def test_a_trigger_that_needs_a_low_confidence_runs_after_retrieval_as_before(self):
-        rec = Recorder()
-        # says "no" at full confidence, "yes" for the empty retrieval's 0.0: it cannot be started early
-        agent = _agent(rec, delay=0.05, trigger=lambda conf, *a, **k: conf < 0.5)
-        await _ask(agent)
-        assert rec.started["bill_info"] >= rec.ended["retrieval"]
-        assert "BILLINFO-MARK" in rec.prompt
-
     async def test_a_trigger_that_is_off_runs_no_lookup(self):
         rec = Recorder()
         await _ask(_agent(rec, trigger=lambda *a, **k: False))
         assert "bill_info" not in rec.started and "BILLINFO-MARK" not in rec.prompt
-
-    @pytest.mark.parametrize(
-        "message",
-        [
-            "How did the vote go?", "Who supported it?", "What is the status of this bill?", "tell me about HB 1234",
-            "Explain HB 12", "What does SB 5 do?", "What does this bill do?", "hello", "Who are the sponsors?",
-            "What is the latest action?", "summary please",
-        ],
-    )
-    def test_a_yes_at_full_confidence_is_a_yes_at_every_confidence(self, message):
-        """The property the early start relies on: a lower confidence only ever adds reasons to look the bill up."""
-        agent = VoteBotAgent.__new__(VoteBotAgent)
-        agent.settings = Settings(pinecone_index_name="ddp-knowledge-base", bill_votes_tool_enabled=True, _env_file=None)
-        for page in (PAGE, PageContext(type="general")):
-            if agent._should_use_bill_votes_tool(1.0, message, page, None):
-                assert all(agent._should_use_bill_votes_tool(c, message, page, None) for c in (0.0, 0.2, 0.49, 0.5, 0.9))

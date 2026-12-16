@@ -951,7 +951,7 @@ class VoteBotAgent:
         enable_web_search = self._should_use_web_search(rag_confidence, page_context.type, message)
 
         # Step 9b: Determine if bill info tool should be enabled
-        enable_bill_votes = self._should_use_bill_votes_tool(rag_confidence, message, page_context, conversation_history)
+        enable_bill_votes = self._should_use_bill_votes_tool(message, page_context, conversation_history)
 
         # Step 9c: Enable web search as fallback when bill info tool is enabled
         # This allows hybrid lookup: OpenStates first, then web search if not found
@@ -1543,7 +1543,7 @@ class VoteBotAgent:
             # A typed number on a general page with no session: the bills retrieval matches say which session, so the
             # pre-fetch waits for retrieval (it still runs at the same time as the other lookups).
             waits_for_retrieval = self._bill_session_comes_from_retrieval(message, page_context, voter_choice)
-            if not waits_for_retrieval and self._should_use_bill_votes_tool(1.0, message, page_context, conversation_history):
+            if not waits_for_retrieval and self._should_use_bill_votes_tool(message, page_context, conversation_history):
                 bill_info_task = start("bill_info_prefetch", prefetch_bill_info)
 
             if self.settings.bill_filter_key == "ocd_bill_id":
@@ -1599,11 +1599,9 @@ class VoteBotAgent:
             pre = PreModelContext(retrieval_result, retrieved_context, rag_confidence)
             carried.extend(retrieval_result.bill_candidates)
 
-            # Step 2b: the live bill info (a vote question, a named bill, a status question on a bill page)
-            if bill_info_task is None and self._should_use_bill_votes_tool(
-                rag_confidence, message, page_context, conversation_history
-            ):
-                bill_info_task = start("bill_info_prefetch", prefetch_bill_info)  # only a low confidence asks for it
+            # Step 2b: the live bill info (the page's bill, or a bill named in the message)
+            if bill_info_task is None and self._should_use_bill_votes_tool(message, page_context, conversation_history):
+                bill_info_task = start("bill_info_prefetch", prefetch_bill_info)  # the typed-number case that waited
             if bill_info_task is not None:
                 pre.bill_info_context, pre.bill_votes_tool_duration_ms = (await bill_info_task) or ("", None)
                 # Tool counts as "used" only if prefetch actually returned live data -- an empty result means the
@@ -2070,125 +2068,45 @@ class VoteBotAgent:
 
     def _should_use_bill_votes_tool(
         self,
-        rag_confidence: float,
         message: str,
         page_context=None,
         conversation_history: list[dict] | None = None,
     ) -> bool:
         """
-        Determine if the bill votes lookup tool should be enabled.
+        Whether the bill's live record is fetched for this message (VOTEBOT-114; the one function for the streaming
+        pre-fetch and the non-streaming tool path).
 
-        The tool is enabled when:
-        1. Bill votes tool is enabled in settings
-        2. The message appears to be asking about votes/voting
-        3. RAG confidence is below threshold (vote info may not be in context)
-        4. User is on a bill page and asking about status/actions
-
-        Args:
-            rag_confidence: Confidence score from RAG retrieval
-            message: The user's message
-            page_context: The current page context (optional)
-
-        Returns:
-            True if bill votes tool should be enabled
+        With the bill votes tool enabled in settings, the record is fetched when the voter is on a bill page (always:
+        the page's bill), when a bill number is typed in the message, or when a USER message among the last six messages
+        typed one (a follow-up like "and the House?"; the same window `_prefetch_one_bill` reads). No word in the message decides it: not a vote word, not a status
+        word, and no retrieval-confidence cutoff.
         """
         if not self.settings.bill_votes_tool_enabled:
             return False
 
-        message_lower = message.lower()
-
-        # Check if the query is about votes
-        vote_keywords = [
-            "vote", "voted", "voting", "votes",
-            "vote count", "vote tally",
-            "who supported", "who opposed",
-            "who voted yes", "who voted no",
-            "pass", "passed", "fail", "failed",
-            "yea", "nay", "abstain",
-            "roll call", "floor vote",
-            "how did", "did it pass",
-        ]
-        is_vote_query = any(keyword in message_lower for keyword in vote_keywords)
-
-        # Check if the query mentions a specific bill identifier (HB, SB, HR, etc.)
+        on_bill_page = bool(page_context and page_context.type == "bill" and page_context.id)
         has_bill_identifier = has_bill_reference(message)
 
-        # Check for general bill inquiry keywords
-        bill_inquiry_keywords = [
-            "tell me about", "what is", "what does", "explain",
-            "summary", "sponsor", "status", "action",
-        ]
-        is_bill_inquiry = has_bill_identifier and any(kw in message_lower for kw in bill_inquiry_keywords)
-
-        # On bill pages, status/action queries should always use live data
-        # even without a bill identifier in the message (e.g., "what's the latest action on this bill?")
-        is_bill_page_status_query = False
-        is_bill_page_followup = False
-        if page_context and page_context.type == "bill":
-            status_keywords = ["status", "action", "latest", "passed", "failed", "where is", "what happened"]
-            is_bill_page_status_query = any(kw in message_lower for kw in status_keywords)
-            # A follow-up in a status or votes conversation on a bill page ("and the House?", "who voted no?") has
-            # none of those words itself, but it is still about the page's bill and must read api-v3 again, not
-            # only retrieval (VOTEBOT-85). Only the two latest USER turns count: bot answers list other bills.
-            if conversation_history:
-                recent_user = [m for m in conversation_history if m.get("role") == "user"][-2:]
-                is_bill_page_followup = any(
-                    kw in (m.get("content") or "").lower() for m in recent_user for kw in status_keywords + vote_keywords
-                )
-
         # Conversational follow-up: when current message lacks a bill identifier,
-        # scan USER messages in conversation history. Bot messages are excluded —
-        # bot answers can list tangentially-mentioned bills which would otherwise
-        # trigger the live tool for a bill the user never asked about.
+        # scan USER messages in conversation history. Bot messages are excluded: bot answers can list
+        # tangentially-mentioned bills which would otherwise trigger the live tool for a bill the user never asked about.
         has_bill_in_history = False
-        if not has_bill_identifier and conversation_history:
+        if not on_bill_page and not has_bill_identifier and conversation_history:
             for msg in reversed(conversation_history[-6:]):
                 if msg.get("role") != "user":
                     continue
-                content = msg.get("content", "") or ""
-                extracted_id, _ = self._extract_bill_from_text(content)
+                extracted_id, _ = self._extract_bill_from_text(msg.get("content", "") or "")
                 if extracted_id:
                     has_bill_in_history = True
                     break
 
-        # Enable tool if:
-        # 1. It's a vote query (always enable for vote questions)
-        # 2. Query mentions a specific bill identifier (HB 2724, etc.) - these often aren't in RAG
-        # 3. User is on a bill page asking about status/actions
-        # 4. Prior user message in this conversation referenced a bill
-        # 5. RAG confidence is very low AND it's a bill inquiry
-        threshold = self.settings.bill_votes_rag_confidence_threshold
-        very_low_threshold = 0.5  # Higher threshold for specific bill lookups
-
-        should_enable = (
-            is_vote_query or  # Always for vote queries
-            has_bill_identifier or  # Always when a specific bill number is mentioned
-            is_bill_page_status_query or  # Always for status queries on bill pages
-            is_bill_page_followup or  # A follow-up in a status/votes conversation on a bill page
-            has_bill_in_history or  # Conversational follow-up referencing earlier user-mentioned bill
-            (rag_confidence < very_low_threshold and is_bill_inquiry)  # Low confidence + bill inquiry
+        should_enable = on_bill_page or has_bill_identifier or has_bill_in_history
+        logger.info(
+            "Bill info tool enabled" if should_enable else "Bill info tool not enabled",
+            on_bill_page=on_bill_page,
+            has_bill_identifier=has_bill_identifier,
+            has_bill_in_history=has_bill_in_history,
         )
-
-        if should_enable:
-            logger.info(
-                "Bill info tool enabled",
-                rag_confidence=rag_confidence,
-                threshold=threshold,
-                is_vote_query=is_vote_query,
-                has_bill_identifier=has_bill_identifier,
-                is_bill_page_status_query=is_bill_page_status_query,
-                is_bill_page_followup=is_bill_page_followup,
-                has_bill_in_history=has_bill_in_history,
-                is_bill_inquiry=is_bill_inquiry,
-            )
-        else:
-            logger.debug(
-                "Bill info tool not enabled",
-                rag_confidence=rag_confidence,
-                has_bill_identifier=has_bill_identifier,
-                message_preview=message[:50],
-            )
-
         return should_enable
 
     async def _resolve_bill_from_title(
@@ -2272,7 +2190,43 @@ class VoteBotAgent:
         resolution: BillResolution | None = None,
     ) -> str:
         """
-        Pre-fetch bill info for streaming responses.
+        The live record of the page's bill and, on a bill page, of a different bill typed in the message too
+        (VOTEBOT-114; at most these two: `find_bill_reference` returns one reference per message). With both, each
+        record is labelled so the facts of one are never read as the other's. The typed bill is read in the page's
+        state and session unless the message names another state.
+        """
+        page_bill = await self._prefetch_one_bill(
+            message, page_context, conversation_history, bill_candidates, voter_choice, resolution
+        )
+        typed = find_bill_reference(message, whole_word=False)
+        if not (typed and page_context and page_context.type == "bill" and page_context.id):
+            return page_bill
+        if re.sub(r"\W", "", page_context.id).upper() == typed.compact.upper():
+            return page_bill  # the page's own number typed again
+        named_state = self._extract_jurisdiction_from_message(message)
+        elsewhere = bool(named_state and named_state.upper() != (page_context.jurisdiction or "").upper())
+        typed_page = page_context.model_copy(
+            update={"type": "general", "id": None, "slug": None, "title": None, **({"session": None} if elsewhere else {})}
+        )
+        # no `resolution`: a which-session question for the second bill must not replace the page bill's answer
+        typed_bill = await self._prefetch_one_bill(message, typed_page, conversation_history, bill_candidates, None, None)
+        if not typed_bill:
+            return page_bill
+        if not page_bill:
+            return typed_bill
+        return f"### The bill on the visitor's page\n\n{page_bill}\n\n### A bill the visitor typed\n\n{typed_bill}"
+
+    async def _prefetch_one_bill(
+        self,
+        message: str,
+        page_context: PageContext,
+        conversation_history: list[dict] | None = None,
+        bill_candidates: list[BillCandidate] | None = None,
+        voter_choice: VoterChoice | None = None,
+        resolution: BillResolution | None = None,
+    ) -> str:
+        """
+        Pre-fetch bill info for streaming responses (one bill).
 
         Extracts bill identifier from message and fetches from OpenStates
         before streaming begins. Uses three resolution methods:
@@ -2473,21 +2427,20 @@ class VoteBotAgent:
                             bill_identifier=result.bill_identifier,
                         )
                         if vote_result:
+                            lines = "\n".join(
+                                f"- {v['vote'].upper()}: {(v.get('motion') or 'N/A')[:100]} "
+                                f"({v.get('chamber', 'N/A')}, {v.get('date', 'N/A')}, result {(v.get('result') or 'N/A').upper()})"
+                                for v in vote_result
+                            )
                             legislator_vote_context = (
                                 f"## SPECIFIC VOTE LOOKUP RESULT\n\n"
-                                f"**{vote_result['legislator']}** voted **{vote_result['vote'].upper()}** "
-                                f"on **{vote_result['bill']}**\n"
-                                f"Motion: {vote_result.get('motion', 'N/A')[:100]}\n"
-                                f"Date: {vote_result.get('date', 'N/A')}\n"
-                                f"Chamber: {vote_result.get('chamber', 'N/A')}\n"
-                                f"Result: {vote_result.get('result', 'N/A').upper()}\n\n"
-                                f"*This is the authoritative vote record for this legislator. "
-                                f"Use this as the definitive answer.*\n\n"
+                                f"**{vote_result[0]['legislator']}** on **{vote_result[0]['bill']}**, "
+                                f"every recorded vote:\n{lines}\n\n"
                             )
                             logger.info(
                                 "Found specific legislator vote during bill pre-fetch",
                                 legislator=legislator_name,
-                                vote=vote_result['vote'],
+                                votes=len(vote_result),
                                 bill=bill_identifier,
                             )
                         else:
@@ -2940,26 +2893,17 @@ class VoteBotAgent:
             )
 
             if result:
-                # Found the vote - format as authoritative answer
-                parts = [
-                    "## Vote Verification (Direct from OpenStates API)",
-                    "",
-                    f"**Legislator:** {result['legislator']}",
-                    f"**Bill:** {result['bill']}",
-                    f"**Vote:** {result['vote'].upper()}",
-                    f"**Motion:** {result['motion'][:100]}..." if len(result.get('motion', '')) > 100 else f"**Motion:** {result.get('motion', 'N/A')}",
-                    f"**Date:** {result['date']}",
-                    f"**Chamber:** {result['chamber'].title()}",
-                    f"**Result:** {result['result'].upper()}",
-                ]
-
-                # Add note about multiple votes if present
-                if result.get("note"):
-                    parts.append("")
-                    parts.append(f"*Note: {result['note']}*")
-
+                # Every vote the member cast on the bill, in the record's order (VOTEBOT-114: none is picked)
+                parts = ["## Vote Verification (Direct from OpenStates API)", ""]
+                for vote in result:
+                    motion = vote.get("motion") or "N/A"
+                    parts.append(
+                        f"- **{vote['legislator']}** on **{vote['bill']}**: **{vote['vote'].upper()}** "
+                        f"(motion: {motion[:100]}; {vote.get('chamber', '').title()}, {vote.get('date', 'N/A')}, "
+                        f"result {vote.get('result', 'N/A').upper()})"
+                    )
                 parts.append("")
-                parts.append("*This information is fetched directly from OpenStates and should be considered authoritative.*")
+                parts.append("*This information is fetched directly from OpenStates.*")
 
                 return "\n".join(parts)
             else:

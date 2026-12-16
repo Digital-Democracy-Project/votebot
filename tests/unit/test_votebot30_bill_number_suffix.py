@@ -71,11 +71,12 @@ class TestThePrefetchReadsTheWholeNumber:
         kwargs = agent.bill_votes.get_bill_info.await_args.kwargs
         assert (kwargs["bill_identifier"], kwargs["jurisdiction"]) == ("HB5601E", "FL")
 
-    async def test_on_the_bills_own_page_the_page_still_wins_over_a_bill_named_in_the_message(self):
+    async def test_on_the_bills_own_page_the_page_is_read_first_then_the_typed_bill(self):
         agent = _agent()
         page = PageContext(type="bill", id="HB 5601E", jurisdiction="FL", session="2026E")
         await agent._prefetch_bill_info("And what about HB 7 on this?", page, None)
-        assert _asked_bill(agent) == "HB 5601E"  # VOTEBOT-85: the page's id, not a guess from the text
+        asked = [c.kwargs["bill_identifier"] for c in agent.bill_votes.get_bill_info.await_args_list]
+        assert asked == ["HB 5601E", "HB7"]  # VOTEBOT-85: the page's id first; VOTEBOT-114: the typed bill too
 
 
 class TestTheOtherPlacesReadItToo:
