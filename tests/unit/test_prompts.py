@@ -177,12 +177,6 @@ class TestBuildSystemPrompt:
 
         assert "[Source:" in prompt
 
-    def test_prompt_includes_confidence_scoring(self):
-        """Test that confidence scoring guidance is included."""
-        prompt = build_system_prompt(page_type="general")
-
-        assert "Confidence Scoring" in prompt
-
 
 class TestFormatRetrievedChunks:
     """Tests for format_retrieved_chunks function."""
