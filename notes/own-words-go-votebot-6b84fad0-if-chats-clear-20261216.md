@@ -1,0 +1,4 @@
+# OWN WORDS (recorded before acting; `/go` pop-up at this host, 2026-12-16 05:25:29 UTC): VoteBot release at `6b84fad0871affdb780ca03882ea8ad96642b2e0` (request `2b4b080`; VOTEBOT-95, VOTEBOT-110)
+**"it's the middle of the night, so there probably aren't many chats active, but check anyway. if it looks clear, go ahead with the release"** (his answer to "Yes, release 6b84fad0 now, accept ending open chats"). Read as: release this one version, once, **only if the chat log shows no open or recent chat when I check; if a chat is open, I wait or stop and report.** Scope: gates, rollback tag `pre-6b84fad`, checkout at the pin, `render-env.sh`, build, one restart of the VoteBot container, the read-backs. **Not covered:** the six-message staging check (needs his staging words; the PM relay names them separately), the `get_bill` tool, anything else. No automatic rollback. Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
