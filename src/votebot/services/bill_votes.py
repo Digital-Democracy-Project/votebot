@@ -541,8 +541,8 @@ class BillVotesService:
                 motion_lower = vote.motion_text.lower()
                 is_key_vote = any(kw in motion_lower for kw in [
                     "passed", "third reading", "final passage", "engrossed",
-                    "agreed to", "concur", "adopt"
-                ])
+                    "agreed to", "concur", "adopt", "suspend the rules"
+                ]) or re.search(r"\bpass(ed)?\b", motion_lower) is not None  # "Suspend the Rules and Pass" (VOTEBOT-111)
 
                 parts.append(f"\n### {vote.motion_text[:100]}")
                 parts.append(f"**Date:** {vote.date} | **Chamber:** {vote.chamber} | **Result:** {vote.result.upper()}")
@@ -572,18 +572,25 @@ class BillVotesService:
 
                         parts.append(f"\n**{party}:** {yes_count} Yes, {no_count} No, {other_count} Other")
 
-                        # For key votes, list individual names
-                        if is_key_vote or len(vote.votes) <= 50:
-                            if votes_by_party["yes"]:
-                                names = ", ".join(votes_by_party["yes"][:20])
-                                if len(votes_by_party["yes"]) > 20:
-                                    names += f" (+{len(votes_by_party['yes']) - 20} more)"
-                                parts.append(f"  Voted Yes: {names}")
-                            if votes_by_party["no"]:
-                                names = ", ".join(votes_by_party["no"][:20])
-                                if len(votes_by_party["no"]) > 20:
-                                    names += f" (+{len(votes_by_party['no']) - 20} more)"
-                                parts.append(f"  Voted No: {names}")
+                        # For key votes and small votes, list individual names. The No names (and, on a big
+                        # vote that is not a key vote, the Other names) are always listed: "who voted against?"
+                        # is the question asked of a 433-member vote (VOTEBOT-111).
+                        list_all = is_key_vote or len(vote.votes) <= 50
+                        if list_all and votes_by_party["yes"]:
+                            names = ", ".join(votes_by_party["yes"][:20])
+                            if len(votes_by_party["yes"]) > 20:
+                                names += f" (+{len(votes_by_party['yes']) - 20} more)"
+                            parts.append(f"  Voted Yes: {names}")
+                        if votes_by_party["no"]:
+                            names = ", ".join(votes_by_party["no"][:20])
+                            if len(votes_by_party["no"]) > 20:
+                                names += f" (+{len(votes_by_party['no']) - 20} more)"
+                            parts.append(f"  Voted No: {names}")
+                        if not list_all and votes_by_party["other"]:
+                            names = ", ".join(votes_by_party["other"][:20])
+                            if len(votes_by_party["other"]) > 20:
+                                names += f" (+{len(votes_by_party['other']) - 20} more)"
+                            parts.append(f"  Other (not voting, absent, present): {names}")
 
         if self.settings.ddp_site_base_url:
             if page_url:
