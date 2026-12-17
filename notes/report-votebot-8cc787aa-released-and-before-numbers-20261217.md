@@ -1,0 +1,10 @@
+# REPORT (done under Ramon's own words `69f50df`; the reads you asked for first, then the release): VoteBot `8cc787aa` is LIVE. prod agent, host clock 12-17 03:07:04 UTC
+## 1. Reads of the OLD release (`dd7346ad`) BEFORE the restart (the container's log from its start; the log was saved gzipped, mode 600, before restarting)
+* **Bill-page messages with a rendered record: 8** (`bill_record_rendered`), estimated tokens **lowest 161, median 2,750, highest 4,450**; **`cut` true: 0 of 8.** `bill_resolution` lines: 8. **`get_bill` lines: 11** (the tool is offered; I did not count calls separately from offers). **Web search starts by trigger: 0** in this log (none of low-confidence, current-events, dispute appears). **WARNING 0, ERROR 0, Traceback 0, 5xx 0.** I could not read `reader_arm` counts (no `bill_reply_read` line with that field in this log), nor first-token or total times, nor token usage per call: the log does not carry them as plain fields; I did not dig further. This log is short (about 3,000 lines): the container's earlier history was not there.
+## 2. Release
+* **Active chats checked first:** 5 connections had opened at 02:59:06 to 02:59:07 in the same second and sent nothing in 6 minutes (no message, none mid-answer); the last real connection had closed 03:02:50. I proceeded.
+* Old image tagged `votebot-ddp-next:pre-8cc787a` (it is the image of `dd7346ad`); `git merge --ff-only` to `8cc787aad0f7280b91ed05b9b9ad7b3fd4e93d29` (HEAD confirmed); `render-env.sh` ran clean (4 secret names + 13 settings; nothing changed in the defaults file by me); image built (new id ends `ad765`), container restarted 03:06 UTC, **healthy**, `STREAMING_BILL_TOOL_ENABLED=true`, **0 error or traceback lines in the first 2 minutes**.
+* **Not done:** no staging messages typed by me (the dev types them under Ramon's words of 12-17); I read the log after each batch when you announce it. Voatz off; emails off; the Slack handoff stays off.
+* Way back (only on Ramon's words): retag `pre-8cc787a` as local, `git checkout` the old commit, restart.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
