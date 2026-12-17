@@ -117,6 +117,46 @@ class PickError(Exception):
         self.reason = reason
 
 
+class _AnswerUsage:
+    """Token usage the model API reported for one streamed answer, summed over its model rounds (VOTEBOT-119).
+
+    Observability only: `log` writes the one `answer_usage` line. No price is computed here.
+    """
+
+    def __init__(self, path: str):
+        self.path = path
+        self.rounds = 0
+        self.input_tokens = 0
+        self.output_tokens = 0
+        self.reported = False
+
+    def add(self, usage: Any) -> None:
+        """One finished model round; `usage` is the API's usage object, or None when it gave none."""
+        self.rounds += 1
+        input_tokens = getattr(usage, "input_tokens", None)
+        if input_tokens is None:
+            input_tokens = getattr(usage, "prompt_tokens", None)  # Chat Completions names
+        output_tokens = getattr(usage, "output_tokens", None)
+        if output_tokens is None:
+            output_tokens = getattr(usage, "completion_tokens", None)
+        if isinstance(input_tokens, int) and isinstance(output_tokens, int):
+            self.input_tokens += input_tokens
+            self.output_tokens += output_tokens
+            self.reported = True
+
+    def log(self) -> None:
+        if self.reported:
+            logger.info(
+                "answer_usage",
+                path=self.path,
+                input_tokens=self.input_tokens,
+                output_tokens=self.output_tokens,
+                model_rounds=self.rounds,
+            )
+        else:
+            logger.info("answer_usage", path=self.path, model_rounds=self.rounds, usage="usage not available")
+
+
 class LLMService:
     """
     Service for interacting with OpenAI's Responses API.
@@ -632,18 +672,34 @@ class LLMService:
             max_tokens=max_tokens or self.max_tokens,
             temperature=temperature or self.temperature,
             stream=True,
+            stream_options={"include_usage": True},
         )
 
-        async for chunk in stream:
-            if chunk.choices:
-                delta = chunk.choices[0].delta
-                if delta.content:
-                    yield StreamChunk(text=delta.content, done=False)
+        # The usage arrives in one last chunk with no choices, AFTER the chunk that has the finish reason, so the loop
+        # reads on to the end of the stream and the done chunk goes out then (VOTEBOT-119).
+        usage = _AnswerUsage("chat_completions")
+        reported = None
+        finished = False
+        try:
+            async for chunk in stream:
+                if getattr(chunk, "usage", None):
+                    reported = chunk.usage
+                if chunk.choices:
+                    delta = chunk.choices[0].delta
+                    if delta.content:
+                        yield StreamChunk(text=delta.content, done=False)
 
-                # Check for completion
-                if chunk.choices[0].finish_reason:
-                    yield StreamChunk(text="", done=True)
-                    break
+                    # Check for completion
+                    if chunk.choices[0].finish_reason:
+                        finished = True
+        except Exception:
+            if not finished:
+                raise
+            logger.warning("Chat Completions stream broke after the finish reason; the answer is complete")
+        usage.add(reported)
+        usage.log()
+        if finished:
+            yield StreamChunk(text="", done=True)
 
     @staticmethod
     def _responses_input(messages: list[dict], system_prompt: str | None) -> tuple[str, str]:
@@ -696,6 +752,7 @@ class LLMService:
         previous_response_id: str | None = None
         pending_outputs: list[dict] = []
         logger.info("Starting OpenAI stream with the get_bill tool (Responses API)", model=self.model)
+        usage = _AnswerUsage("tool_loop")
 
         for round_no in range(MAX_TOOL_ROUNDS + 1):
             tools = ([TOOL_SCHEMA] if round_no < MAX_TOOL_ROUNDS else []) + web_search_tools
@@ -726,6 +783,7 @@ class LLMService:
                         elif event_type in ("response.completed", "response.incomplete"):
                             finished = True  # incomplete = the model stopped at its token limit: the text so far is the answer
                             previous_response_id = getattr(event.response, "id", None)
+                            usage.add(getattr(event.response, "usage", None))
                             function_calls = self._extract_function_calls(event.response)
                             break
                         elif event_type in ("response.failed", "error"):
@@ -735,6 +793,7 @@ class LLMService:
             except Exception as e:  # noqa: BLE001
                 logger.error("Streaming with the get_bill tool failed", error_type=type(e).__name__, emitted=emitted)
                 if emitted:
+                    usage.log()
                     yield StreamChunk(text="", done=True, web_search_used=web_search_used)
                     return
                 async for chunk in self.stream(
@@ -745,6 +804,7 @@ class LLMService:
                 return
 
             if not function_calls or round_no >= MAX_TOOL_ROUNDS or not previous_response_id:
+                usage.log()
                 yield StreamChunk(text="", done=True, web_search_used=web_search_used)
                 return
 
@@ -770,6 +830,7 @@ class LLMService:
                     yield chunk
                 return
 
+        usage.log()
         yield StreamChunk(text="", done=True, web_search_used=web_search_used)
 
     async def _stream_with_responses_api(
@@ -799,6 +860,7 @@ class LLMService:
             web_search=True,
         )
 
+        usage = _AnswerUsage("responses")
         try:
             # Use Responses API with streaming
             _web_search_used = False
@@ -819,6 +881,8 @@ class LLMService:
                         elif "web_search" in event.type:
                             _web_search_used = True
                         elif event.type == "response.completed":
+                            usage.add(getattr(event.response, "usage", None))
+                            usage.log()
                             yield StreamChunk(text="", done=True, web_search_used=_web_search_used)
                             return
 
@@ -838,6 +902,9 @@ class LLMService:
                 stream=True,
             )
 
+            fallback_usage = _AnswerUsage("chat_completions")  # this fallback call is not asked for usage (request unchanged)
+            fallback_usage.add(None)
+            fallback_usage.log()
             async for chunk in stream:
                 if chunk.choices:
                     delta = chunk.choices[0].delta

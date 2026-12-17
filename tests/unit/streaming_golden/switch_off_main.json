@@ -218,6 +218,9 @@
       ],
       "model": "gpt-4.1",
       "stream": true,
+      "stream_options": {
+       "include_usage": true
+      },
       "temperature": 0.7
      }
     ]
@@ -302,6 +305,9 @@
       ],
       "model": "gpt-4.1",
       "stream": true,
+      "stream_options": {
+       "include_usage": true
+      },
       "temperature": 0.7
      }
     ]
@@ -414,6 +420,9 @@
       ],
       "model": "gpt-4.1",
       "stream": true,
+      "stream_options": {
+       "include_usage": true
+      },
       "temperature": 0.3
      }
     ]

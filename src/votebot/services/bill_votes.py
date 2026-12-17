@@ -17,6 +17,18 @@ from votebot.services.openstates_client import openstates_base_url, openstates_h
 
 logger = structlog.get_logger()
 
+
+def _related_failure_kind(e: Exception) -> str:
+    """A short kind for the related_status_lookup log line (VOTEBOT-119): never the exception text."""
+    if isinstance(e, (asyncio.TimeoutError, httpx.TimeoutException)):
+        return "timeout"
+    if isinstance(e, httpx.HTTPStatusError):
+        return f"http_{e.response.status_code // 100}xx"
+    if isinstance(e, ValueError):  # response.json() on a bad body
+        return "parse"
+    return "other"
+
+
 PARTY_CACHE_SECONDS = 3600  # the service lives as long as the process (VOTEBOT-37), so a party change must be picked up
 PARTY_RETRY_SECONDS = 60  # after a refresh that failed, the old roster is served this long before the next attempt
 
@@ -569,20 +581,35 @@ class BillVotesService:
         The bill list route carries latest_action_* with no include. A call that fails or times out leaves its bills
         without `status`; this never raises.
         """
-        if not related:
-            return related
+        started = time.monotonic()
+        stats: dict = {"groups": 0, "failure": None}
+        result = related
         try:  # one wall-clock bound for the whole lookup (httpx's own timeout is per phase, not in total)
-            return await asyncio.wait_for(self._related_status(client, jurisdiction, related), RELATED_STATUS_TIMEOUT)
+            if related:
+                result = await asyncio.wait_for(
+                    self._related_status(client, jurisdiction, related, stats), RELATED_STATUS_TIMEOUT
+                )
         except Exception as e:  # includes the timeout and any odd related-bill shape: the record still prints
+            stats["failure"] = stats["failure"] or _related_failure_kind(e)
             logger.warning("Related bill status lookup failed", error=str(e) or type(e).__name__)
-            return related
+        # One line per record (VOTEBOT-119): counts, seconds and a short failure kind only; never bill or message text.
+        logger.info(
+            "related_status_lookup",
+            related_bills=len(related),
+            groups=stats["groups"],
+            seconds=round(time.monotonic() - started, 3),
+            with_status=sum(1 for rb in result if isinstance(rb, dict) and rb.get("status")),
+            failure=stats["failure"],
+        )
+        return result
 
-    async def _related_status(self, client, jurisdiction: str, related: list[dict]) -> list[dict]:
+    async def _related_status(self, client, jurisdiction: str, related: list[dict], stats: dict) -> list[dict]:
         wanted = related[:RELATED_STATUS_MAX]
         groups: dict[str, list[str]] = {}
         for rb in wanted:
             if rb.get("identifier") and rb.get("legislative_session"):
                 groups.setdefault(str(rb["legislative_session"]), []).append(rb["identifier"])
+        stats["groups"] = len(groups)
 
         async def one(session: str, identifiers: list[str]) -> dict[tuple[str, str], dict]:
             try:
@@ -594,6 +621,7 @@ class BillVotesService:
                     timeout=RELATED_STATUS_TIMEOUT,
                 )
                 if response.status_code != 200:
+                    stats["failure"] = stats["failure"] or f"http_{response.status_code // 100}xx"
                     return {}
                 return {
                     (session, b.get("identifier")): {
@@ -604,6 +632,7 @@ class BillVotesService:
                     if b.get("latest_action_description")
                 }
             except Exception as e:
+                stats["failure"] = stats["failure"] or _related_failure_kind(e)
                 logger.warning("Related bill status lookup failed", session=session, error=str(e))
                 return {}
 
