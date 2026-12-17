@@ -1317,8 +1317,10 @@ class VoteBotAgent:
             live_states=await self._live_states(),
         )
 
-        # Step 4: Determine if web search should be enabled
-        enable_web_search = self._should_use_web_search(rag_confidence, page_context.type, message)
+        # Step 4: Determine if web search should be enabled (a fetched bill record answers before low retrieval scores)
+        enable_web_search = self._should_use_web_search(
+            rag_confidence, page_context.type, message, record_fetched=bool(bill_info_context)
+        )
 
         # Step 5: Build messages
         messages = self._build_messages(message, conversation_history)
@@ -3344,6 +3346,7 @@ class VoteBotAgent:
         rag_confidence: float,
         page_context_type: str | None,
         message: str | None = None,
+        record_fetched: bool = False,
     ) -> bool:
         """
         Determine if web search should be used based on RAG confidence and query content.
@@ -3352,6 +3355,9 @@ class VoteBotAgent:
             rag_confidence: Confidence score from RAG retrieval
             page_context_type: Type of page context
             message: The user's message (for detecting current events queries)
+            record_fetched: A bill record was pre-fetched for this message (VOTEBOT-117). The record is in the
+                model's context, so low text-retrieval confidence no longer starts a web search; the
+                current-events and dispute triggers are unaffected.
 
         Returns:
             True if web search should be triggered
@@ -3368,7 +3374,7 @@ class VoteBotAgent:
             threshold = self.settings.web_search_confidence_threshold
 
         # Check if RAG confidence is below threshold
-        confidence_trigger = rag_confidence < threshold
+        confidence_trigger = rag_confidence < threshold and not record_fetched
 
         # Check if query is about current/recent events (force web search)
         current_events_trigger = False
