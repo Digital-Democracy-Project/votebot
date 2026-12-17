@@ -29,8 +29,7 @@ from votebot.core.reply_filter import ReplyFieldFilter, filter_reply
 from votebot.core.retrieval import RetrievalResult, RetrievalService
 from votebot.services.bill_tool import (
     BILL_TOOL_DATA_RULE,
-    NO_BILL_TEXT_LINE_TOOL_OFF,
-    NO_BILL_TEXT_LINE_TOOL_ON,
+    NO_BILL_TEXT_LINE,
     BillTool,
 )
 from votebot.services.bill_versions import current_version
@@ -1293,10 +1292,7 @@ class VoteBotAgent:
         # VOTEBOT-120: no text of the bill's own document came back: say so, next to the record
         bill_tail = bill_info_context
         if retrieval_result.bill_text_chunks == 0:
-            no_text = (
-                NO_BILL_TEXT_LINE_TOOL_ON if self.settings.streaming_bill_tool_enabled else NO_BILL_TEXT_LINE_TOOL_OFF
-            )
-            bill_tail = f"{bill_info_context}\n\n{no_text}" if bill_info_context else no_text
+            bill_tail = f"{bill_info_context}\n\n{NO_BILL_TEXT_LINE}" if bill_info_context else NO_BILL_TEXT_LINE
         if bill_tail:
             full_context = f"{retrieved_context}\n\n{chosen_note}\n\n{bill_tail}" if chosen_note else f"{retrieved_context}\n\n{bill_tail}"
         elif chosen_note:

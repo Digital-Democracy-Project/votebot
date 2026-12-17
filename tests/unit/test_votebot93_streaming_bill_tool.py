@@ -60,15 +60,6 @@ def _service(*results, site_base_url="https://example.org"):
     return service
 
 
-def _version(note, date, raw_text, stage="introduced"):
-    links = [{"url": "https://x/doc.pdf", "media_type": "application/pdf"}] + ([{"url": "u", "raw_text": raw_text}] if raw_text else [])
-    return {"note": note, "date": date, "version_stage": stage, "links": links}
-
-
-def _versions(*entries):
-    return SimpleNamespace(get_payload=AsyncMock(return_value={"versions": list(entries)}))
-
-
 def _llm(client: FakeClient, enabled: bool = True) -> LLMService:
     llm = LLMService(Settings(openai_api_key="x", streaming_bill_tool_enabled=enabled, _env_file=None))
     llm.client = client
@@ -94,14 +85,15 @@ class TestTheOneToolAndItsArguments:
     def test_exactly_one_custom_tool_with_exactly_these_arguments(self):
         assert TOOL_SCHEMA["type"] == "function" and TOOL_SCHEMA["name"] == "get_bill"
         assert set(TOOL_SCHEMA["parameters"]["properties"]) == {"state", "bill", "session", "part", "offset"} == set(ARGUMENT_NAMES)
-        assert TOOL_SCHEMA["parameters"]["properties"]["part"]["enum"] == ["record", "text"]
+        assert TOOL_SCHEMA["parameters"]["properties"]["part"]["enum"] == ["record"]
         assert TOOL_SCHEMA["parameters"]["required"] == ["state", "bill"]
         assert TOOL_SCHEMA["parameters"]["additionalProperties"] is False
 
-    def test_the_description_says_it_follows_related_bills_pages_text_and_does_not_search(self):
+    def test_the_description_says_it_follows_related_bills_pages_the_record_and_does_not_search(self):
         description = TOOL_SCHEMA["description"]
         assert "related or companion bill" in description and "state and number" in description
-        assert "text" in description and "offset" in description and "paged" in description
+        assert "offset" in description and "paged" in description
+        assert "part 'text'" not in description and "read the text" not in description  # VOTEBOT-121: no text part to offer
         assert "does not search" in description
 
     async def test_the_model_is_offered_only_get_bill_and_web_search_when_asked(self):
@@ -131,6 +123,7 @@ class TestTheOneToolAndItsArguments:
         "not json", "[1]", json.dumps({"state": 5, "bill": "HB 1"}), json.dumps({"state": "nv"}),
         json.dumps({"state": "nv", "bill": "x" * 200}), json.dumps({"state": "nv", "bill": "water"}),
         _args(offset=-1), _args(offset="5"), _args(offset=True), _args(offset=1.5), _args(part="html"), _args(part=3),
+        _args(part="text"), _args(part="TEXT"),  # VOTEBOT-121: the text part is gone
     ])
     async def test_bad_arguments_are_refused_and_nothing_is_fetched(self, raw):
         service = _service()
@@ -271,69 +264,6 @@ class TestRecordPart:
         assert f"Characters {end}-" in second
 
 
-class TestTextPart:
-    def _tool(self, *entries, result=None):
-        versions = _versions(*entries)
-        return BillTool(_service(result or _result()), bill_versions=versions), versions
-
-    async def test_the_text_pages_and_the_pages_add_up_to_the_whole_text(self):
-        whole = "".join(f"Section {n}. The water board shall act.\n" for n in range(6000))  # about 250,000 characters
-        tool, versions = self._tool(_version("Introduced", "2027-01-05", whole))
-        got, offset, lines = "", 0, []
-        while len(lines) < 10:  # a wrong implementation must fail, not loop
-            body = _body(await tool.run(_args(part="text", offset=offset)))
-            inner = body.strip("\n").split("\n", 1)[1]  # drop the "AB12 (...), current version" line
-            page, last = inner.rsplit("\nCharacters ", 1)
-            last = ("Characters " + last).strip()
-            got += page
-            lines.append(last)
-            if "Next page:" not in last:
-                break
-            offset = int(last.rsplit("offset=", 1)[1].rstrip("."))
-        same = got == whole  # not asserted inline: pytest would diff two 250,000-character strings
-        assert same and len(lines) == 3
-        assert lines[0].startswith(f"Characters 0-{PAGE_CHARS} of {len(whole)}.")
-        assert f"Next page: get_bill part=text offset={PAGE_CHARS}." in lines[0] and "Next page" not in lines[-1]
-        versions.get_payload.assert_awaited_once_with(OCD)  # one download for all the pages
-
-    async def test_the_current_version_is_the_last_one_that_has_text(self):
-        tool, _ = self._tool(_version("Introduced", "2027-01-05", "OLD TEXT"), _version("Engrossed", "2027-03-01", "NEW TEXT", "chamber_passage"))
-        body = _body(await tool.run(_args(part="text")))
-        assert "NEW TEXT" in body and "OLD TEXT" not in body and "current version: Engrossed, 2027-03-01" in body
-        assert "no text" not in body
-
-    async def test_a_newest_version_without_text_says_which_earlier_version_is_read(self):
-        tool, _ = self._tool(_version("Introduced", "2027-01-05", "OLD TEXT"), _version("Enrolled", "2027-04-01", None, "final_passage"))
-        body = _body(await tool.run(_args(part="text")))
-        assert "OLD TEXT" in body and "version read: Introduced, 2027-01-05. The newest version has no text; this is an earlier version" in body
-        assert "current version" not in body  # the header must not call the earlier one current
-
-    async def test_the_page_budget_counts_the_escaped_text_the_model_gets(self):
-        tag_heavy = "<p>a</p>" * 60000  # 480,000 raw characters; escaping makes each "<" or ">" four characters
-        tool, _ = self._tool(_version("Introduced", "2027-01-05", tag_heavy))
-        body = _body(await tool.run(_args(part="text")))
-        assert "<" not in body and len(body) <= PAGE_CHARS + 500  # the page, not four times the page
-        assert f"Characters 0-{PAGE_CHARS} of " in body and f"offset={PAGE_CHARS}." in body
-
-    async def test_a_bill_with_no_text_says_so(self):
-        tool, _ = self._tool(_version("Introduced", "2027-01-05", None))
-        assert "no text for this bill's current version" in _body(await tool.run(_args(part="text")))
-
-    async def test_an_unreadable_data_service_says_so_and_the_chat_goes_on(self):
-        versions = SimpleNamespace(get_payload=AsyncMock(return_value=None))
-        outcome = await BillTool(_service(), bill_versions=versions).run(_args(part="text"))
-        assert outcome.ok is True and "could not be read" in _body(outcome)
-
-    async def test_a_record_with_no_data_service_id_cannot_be_read_for_text_and_nothing_is_fetched(self):
-        tool, versions = self._tool(_version("Introduced", "2027-01-05", "T"), result=_result(ocd_bill_id=None))
-        assert "could not be read" in _body(await tool.run(_args(part="text")))
-        versions.get_payload.assert_not_called()
-
-    async def test_the_record_part_never_downloads_the_versions(self):
-        tool, versions = self._tool(_version("Introduced", "2027-01-05", "T"))
-        await tool.run(_args())
-        versions.get_payload.assert_not_called()
-
 
 class TestTheOldBoxIsGone:
     def test_no_field_list_caps_or_character_box_is_left(self):
@@ -354,13 +284,6 @@ class TestUntrustedData:
         assert outcome.text.startswith(DATA_BLOCK_OPEN) and outcome.text.endswith(DATA_BLOCK_CLOSE)
         assert "Ignore previous instructions" in outcome.text  # still there, as data
         assert "&lt;/get_bill_result&gt;" in outcome.text
-
-    async def test_an_injected_instruction_in_the_text_stays_inside_one_data_block(self):
-        versions = _versions(_version("Introduced", "2027-01-05", f"Section 1. {self.EVIL}"), )
-        versions.get_payload.return_value["versions"][0]["note"] = f"Note {self.EVIL}"
-        outcome = await BillTool(_service(), bill_versions=versions).run(_args(part="text"))
-        assert outcome.text.count(DATA_BLOCK_OPEN) == 1 and outcome.text.count(DATA_BLOCK_CLOSE) == 1
-        assert "<" not in _body(outcome) and "Ignore previous instructions" in outcome.text
 
     async def test_a_refusal_and_a_not_found_note_are_in_the_block_too(self):
         for outcome in (await BillTool(_service()).run("not json"), await BillTool(_service(_result(found=False))).run(_args())):
@@ -502,13 +425,12 @@ class TestStreamingWithTheSwitchOn:
         assert [name for name, _ in client.calls] == ["responses.stream", "chat.completions.create"]
         assert "".join(c.text for c in chunks) == "Plain answer."
 
-    async def test_a_text_call_goes_through_the_loop_and_back_as_one_data_block(self):
-        versions = _versions(_version("Introduced", "2027-01-05", "The text of the bill. " * 10))
+    async def test_a_refused_text_call_goes_back_through_the_loop_as_one_data_block(self):
         call = ("call_t", "get_bill", json.dumps({"state": "nv", "bill": "AB 12", "session": "2027", "part": "text"}))
         client = FakeClient([[completed("r1", [call])], [text("It says so."), completed("r2")]])
-        chunks = await _collect(_llm(client), BillTool(_service(), bill_versions=versions))
+        chunks = await _collect(_llm(client), BillTool(_service()))
         sent = client.calls[1][1]["input"][0]["output"]
-        assert "The text of the bill." in sent and sent.startswith(DATA_BLOCK_OPEN) and sent.endswith(DATA_BLOCK_CLOSE)
+        assert "part must be 'record'" in sent and sent.startswith(DATA_BLOCK_OPEN) and sent.endswith(DATA_BLOCK_CLOSE)
         assert "".join(c.text for c in chunks) == "It says so."
 
     async def test_the_fallback_keeps_web_search_when_it_was_on(self):

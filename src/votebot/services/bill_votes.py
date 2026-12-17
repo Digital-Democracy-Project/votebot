@@ -97,12 +97,12 @@ class BillInfoResult:
     abstracts: list[dict] = field(default_factory=list)  # {abstract, note}
     related_bills: list[dict] = field(default_factory=list)  # {identifier, legislative_session, relation_type, label}
     sources: list[dict] = field(default_factory=list)  # {url, note}
-    ocd_bill_id: str | None = None  # the data service's own id ("ocd-bill/<uuid>"): how get_bill part=text finds the versions
+    ocd_bill_id: str | None = None  # the data service's own id ("ocd-bill/<uuid>")
 
 BILL_RECORD_INCLUDES = ("votes", "sponsorships", "actions", "abstracts", "related_bills", "sources")
 CHARS_PER_TOKEN = 4  # a budget estimate, not a tokenizer (the repo has none); the provider's own counts are in the log
 BILL_RECORD_TOKEN_BUDGET = 12_000  # what the chat always sees of a bill; Ramon's number to change
-BILL_PART_TOKEN_BUDGET = 25_000  # one get_bill call, record or text page (plan 16a.3, Ramon's number to change)
+BILL_PART_TOKEN_BUDGET = 25_000  # one get_bill record page (plan 16a.3, Ramon's number to change)
 RELATED_STATUS_MAX = 20  # the bill list route's cap on `identifier` values (api-v3 api/bills.py); more related bills are counted, not looked up
 RELATED_STATUS_TIMEOUT = 3.0  # seconds per status lookup: the record must not wait longer than this for it
 BILL_RECORD_TAG = "bill_record"

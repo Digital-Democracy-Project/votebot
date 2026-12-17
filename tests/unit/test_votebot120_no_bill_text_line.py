@@ -17,15 +17,11 @@ from tests.unit.test_ocd_bill_id_retrieval import _hit, _matches, _service
 from votebot.api.schemas.chat import PageContext
 from votebot.core import retrieval as retrieval_module
 from votebot.core.retrieval import RetrievalResult
-from votebot.services.bill_tool import NO_BILL_TEXT_LINE_TOOL_OFF, NO_BILL_TEXT_LINE_TOOL_ON
+from votebot.services.bill_tool import NO_BILL_TEXT_LINE
 from votebot.services.llm import StreamChunk
 
 RECORD = "## Bill Info (OpenStates)\nHouse vote 80-30"
-ON_LINE = (
-    "No text of this bill was retrieved from the knowledge base. get_bill part=text reads it; "
-    "do not answer from other bills' text."
-)
-OFF_LINE = "No text of this bill was retrieved from the knowledge base; say you could not read its text."
+LINE = "No text of this bill was retrieved from the knowledge base; say you could not read its text."
 
 
 async def _context_seen(text_chunks, tool_on, record=RECORD, page=PAGE):
@@ -48,25 +44,20 @@ async def _context_seen(text_chunks, tool_on, record=RECORD, page=PAGE):
     return seen["system_prompt"]
 
 
-def test_the_two_lines_are_the_ticket_words():
-    assert NO_BILL_TEXT_LINE_TOOL_ON == ON_LINE
-    assert NO_BILL_TEXT_LINE_TOOL_OFF == OFF_LINE
+def test_the_one_line_is_the_ticket_words():
+    assert NO_BILL_TEXT_LINE == LINE
 
 
 class TestLineInTheContext:
-    async def test_zero_chunks_tool_on_adds_the_on_line_right_after_the_record(self):
-        prompt = await _context_seen(0, True)
-        assert prompt.count(ON_LINE) == 1
-        assert OFF_LINE not in prompt
-        assert RECORD + "\n\n" + ON_LINE in prompt
-
-    async def test_zero_chunks_tool_off_adds_the_off_line(self):
-        prompt = await _context_seen(0, False)
-        assert prompt.count(OFF_LINE) == 1
-        assert "get_bill part=text" not in prompt
+    @pytest.mark.parametrize("tool_on", [True, False])
+    async def test_zero_chunks_adds_the_one_line_right_after_the_record_tool_on_or_off(self, tool_on):
+        prompt = await _context_seen(0, tool_on)
+        assert prompt.count(LINE) == 1
+        assert RECORD + "\n\n" + LINE in prompt
+        assert "part=text" not in prompt
 
     async def test_zero_chunks_and_no_record_still_says_so(self):
-        assert ON_LINE in await _context_seen(0, True, record="")
+        assert LINE in await _context_seen(0, True, record="")
 
     @pytest.mark.parametrize("tool_on", [True, False])
     async def test_chunks_found_changes_nothing(self, tool_on):
