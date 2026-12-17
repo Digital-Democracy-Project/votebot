@@ -172,6 +172,9 @@ class RetrievalResult:
     # General page + canonical-id index: every bill (one per ocd_bill_id) the typed number matched, each with its OWN session
     # (VOTEBOT-95). Retrieval only reads them; the agent decides (utils/bill_choice.py), so a several-match case reaches it.
     bill_candidates: list[BillCandidate] = field(default_factory=list)
+    # Bill retrieval only (VOTEBOT-120): how many chunks the bill's OWN text document returned (the `bill-text` query,
+    # not the `bill` summary query). None when no bill text was searched (non-bill page, retrieval skipped).
+    bill_text_chunks: int | None = None
 
 
 @dataclass
@@ -357,12 +360,14 @@ class RetrievalService:
         # For bill queries, use multi-phase retrieval to prioritize legislative text
         current_document_id = None
         notes: list[str] = []
+        bill_text_chunks: int | None = None
         if effective_context.type == "bill":
             version_filter: dict = {}
             if self._ocd_mode:
                 current_document_id, version_filter = await self._version_scope(
                     effective_context.ocd_bill_id, query
                 )
+            found: dict = {}
             final_results = await self._retrieve_bill_with_text_priority(
                 query=query,
                 filters=filters,
@@ -370,6 +375,13 @@ class RetrievalService:
                 page_context=effective_context,
                 version_filter=version_filter,
                 notes=notes,
+                found=found,
+            )
+            bill_text_chunks = found.get("bill_text")
+            logger.info(
+                "bill_text_retrieval",
+                text_chunks_found=bill_text_chunks,
+                document_id=current_document_id,
             )
         elif effective_context.type == "organization" or self._is_organization_query(query):
             # Organization-focused retrieval: prioritize org documents
@@ -421,6 +433,7 @@ class RetrievalService:
             current_document_id=current_document_id,
             notes=notes,
             bill_candidates=bill_candidates,
+            bill_text_chunks=bill_text_chunks,
         )
 
     async def _query_together(self, calls: list[dict]) -> list[list[SearchResult]]:
@@ -440,12 +453,15 @@ class RetrievalService:
         page_context: PageContext | None = None,
         version_filter: dict | None = None,
         notes: list[str] | None = None,
+        found: dict | None = None,
     ) -> list[SearchResult]:
         """The phases below, with the queries that do not depend on another's result running at the same time
         (VOTEBOT-45). If a phase fails, or the caller gives up, whatever is still running is cancelled."""
         started: list[asyncio.Future] = []
         try:
-            return await self._bill_phases(query, filters, max_chunks, page_context, version_filter, notes, started)
+            return await self._bill_phases(
+                query, filters, max_chunks, page_context, version_filter, notes, started, found
+            )
         finally:
             await _release(started)
 
@@ -458,6 +474,7 @@ class RetrievalService:
         version_filter: dict | None,
         notes: list[str] | None,
         started: list[asyncio.Future],
+        found: dict | None = None,
     ) -> list[SearchResult]:
         """
         Retrieve bill content with priority for actual legislative text.
@@ -556,6 +573,9 @@ class RetrievalService:
         text_results = [
             r for r in text_results if r.score >= self.config.similarity_threshold
         ]
+
+        if found is not None:
+            found["bill_text"] = len(text_results)  # the bill's own text document, before the summaries are added
 
         logger.info(
             "Bill text retrieval phase 1",
