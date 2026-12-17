@@ -27,7 +27,12 @@ from votebot.core.citations import chunks_used_by
 from votebot.core.prompts import build_system_prompt, format_retrieved_chunks
 from votebot.core.reply_filter import ReplyFieldFilter, filter_reply
 from votebot.core.retrieval import RetrievalResult, RetrievalService
-from votebot.services.bill_tool import BILL_TOOL_DATA_RULE, BillTool
+from votebot.services.bill_tool import (
+    BILL_TOOL_DATA_RULE,
+    NO_BILL_TEXT_LINE_TOOL_OFF,
+    NO_BILL_TEXT_LINE_TOOL_ON,
+    BillTool,
+)
 from votebot.services.bill_versions import current_version
 from votebot.services.broker_lookup import (
     BUDGET_SECONDS,
@@ -1285,8 +1290,15 @@ class VoteBotAgent:
         chosen_note = ""
         if voter_choice is not None and voter_choice.fresh:  # also when the live lookup came back empty
             chosen_note = f"The voter chose the {voter_choice.candidate.session_code} session of {voter_choice.candidate.gov_id}."
-        if bill_info_context:
-            full_context = f"{retrieved_context}\n\n{chosen_note}\n\n{bill_info_context}" if chosen_note else f"{retrieved_context}\n\n{bill_info_context}"
+        # VOTEBOT-120: no text of the bill's own document came back: say so, next to the record
+        bill_tail = bill_info_context
+        if retrieval_result.bill_text_chunks == 0:
+            no_text = (
+                NO_BILL_TEXT_LINE_TOOL_ON if self.settings.streaming_bill_tool_enabled else NO_BILL_TEXT_LINE_TOOL_OFF
+            )
+            bill_tail = f"{bill_info_context}\n\n{no_text}" if bill_info_context else no_text
+        if bill_tail:
+            full_context = f"{retrieved_context}\n\n{chosen_note}\n\n{bill_tail}" if chosen_note else f"{retrieved_context}\n\n{bill_tail}"
         elif chosen_note:
             full_context = f"{retrieved_context}\n\n{chosen_note}"
         if legislator_info_context:
