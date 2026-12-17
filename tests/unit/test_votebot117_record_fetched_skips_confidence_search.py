@@ -8,7 +8,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from tests.unit.test_agent_stream_votes_flag import PAGE
+from tests.unit.test_agent_stream_votes_flag import _agent as _stream_agent
 from votebot.core.agent import VoteBotAgent
+from votebot.services.llm import StreamChunk
 
 
 def _agent():
@@ -67,7 +70,6 @@ def test_search_disabled_never_searches():
 
 
 # The streamed reply's call site: the real process_message_stream, only the lookups and the model are stubbed.
-from tests.unit.test_agent_stream_votes_flag import PAGE, _agent as _stream_agent  # noqa: E402
 
 
 async def _enable_web_search_seen(prefetch_returns: str) -> bool:
@@ -76,7 +78,6 @@ async def _enable_web_search_seen(prefetch_returns: str) -> bool:
 
     async def stream(**kwargs):
         seen.update(kwargs)
-        from votebot.services.llm import StreamChunk
         yield StreamChunk(text="ok", done=True)
 
     agent.llm = SimpleNamespace(stream=stream)
