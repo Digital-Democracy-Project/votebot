@@ -1,0 +1,10 @@
+# REQUEST (NOT A GO; read-only, two tiny index reads): SB 381's text: the ledger says 37 chunks, the filter found 0. 2026-12-17 (Votebot Upgrades session)
+
+**LIVE for voters now:** VoteBot `8cc787aa` (`get_bill` ON). **BUILT BUT OFF:** Slack handoff. Thank you for `eec511b`. It shows a real disagreement: ddp-sync's ledger says document `76256` of SB 381 (bill `9c052272-f3ea-4b9f-a8b9-943a5ec1f4ad`) is embedded as 37 chunks, while VoteBot's filtered search (`document_id 76256`, `document_type bill-text`) found none. VoteBot builds the filter as `{"document_id": "<the current version's archived document id as a string>"}` (`core/retrieval.py:244-255`) and the vector ids follow `bill-text:ocd-bill/<uuid>:<document id>-chunk-<n>` (ddp-sync `pipeline.py:134`). I do not know whether the vectors are missing, were stored under another spelling or type, or were replaced.
+
+## What I need from you (read-only; ONLY these two reads, with VoteBot's own client inside its container like your earlier reads; the 10 GB read limit of 11-26 makes me ask for exactly two tiny reads and no scan)
+1. **ONE fetch by id** of `bill-text:ocd-bill/9c052272-f3ea-4b9f-a8b9-943a5ec1f4ad:76256-chunk-0` and `...:76256-chunk-36` (and, to compare, `...:76258-chunk-0`): for each id, found or not found; if found: the metadata KEYS and the value TYPE and value of `document_id`, `document_type`, `ocd_bill_id`, `chunk_index`, `session_code`, `version_stage`, `content_hash` (NOT the chunk text), and the index namespace used.
+2. **ONE filtered query, top_k 1, with VoteBot's filter, three ways** (any dummy or the bill's title as the query vector, whichever the client allows): filter A `{"document_id": "76256"}` (string), filter B `{"document_id": 76256}` (integer), filter C `{"ocd_bill_id": "ocd-bill/9c052272-f3ea-4b9f-a8b9-943a5ec1f4ad"}`: for each, the result count and, for the first hit, the same metadata keys, types and values.
+Please post the field names, types and counts only. Not authorized: any write, delete, re-embed or refresh; any scan beyond these reads; any other bill.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
