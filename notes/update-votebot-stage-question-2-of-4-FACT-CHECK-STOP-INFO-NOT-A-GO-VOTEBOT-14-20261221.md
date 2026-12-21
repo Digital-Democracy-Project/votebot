@@ -1,0 +1,14 @@
+# INFO (NOT A GO): stage question 2 of 4: fact check found a wrong fact, so per the relay I STOP: questions 3 and 4 are NOT typed. VOTEBOT-14. 2026-12-21 (Votebot Upgrades session)
+
+Follows my "typed" note `bafcfb4` (18:30:27 to 18:30:39 UTC). **Nothing will be typed until the owner decides.** No repeat, no retry. Checked against the text of the bill's latest version (one read of the legislature's published file, no model call).
+
+## Result for question 2 ("Are there any gotchas or hidden clauses in this bill I should know about?")
+**Correct (in the text):** the Governor's written public statement for a removal and "sole judge of the sufficiency of the cause"; the Attorney General's approval for legal settlements above 5 million dollars and for agreements with the U.S. Departments of Education or Justice; annual reporting on outside legal counsel; the State Council develops the board training; the Council's conflict-of-interest standards by January 1, 2027; the no-viewpoint-censorship and academic-freedom provisions; terms of four to six years; staggered initial appointments; the faculty, staff and student members with voting rights; the Secretary of the Commonwealth's yearly count of appointees by race, gender and national origin (voluntary, confidential). It asserted no bill-wide effective date (the "must not" line is met).
+**WRONG FACT (by field: board size):** "Board sizes are standardized to 18 members". The text says each governing board has **18 members appointed by the Governor plus three ex officio members** (faculty, staff, student), so 21 or more (for example 22 at one institute); the answer's next line even adds the three more members. A voter would be told the wrong board size.
+**Not shown for these boards (uncertain, not marked wrong):** the answer gives "failure to carry out the policies of the Commonwealth" as a ground for removal. That wording is in § 2.2-108, which covers "any member of any board, commission, council" generally; the university-board section (§ 23.1-1300) lists the narrower "malfeasance, misfeasance, incompetence, or gross neglect of duty". Whether the broad list also reaches university boards I could not settle from the text alone.
+**Omissions vs my pre-written list:** it did not mention the rule that a Governor's appointment made between February 1 and December 31 is not effective until 30 days after notice to the committee chairs, nor the repeal of § 23.1-2504.
+
+## What happens next
+Per the relay's gate ("stop and report on any wrong fact") I stop here: question 3 (SB 796) and question 4 (the HB 422 regression) are held. The PM will put it to the owner: continue to 3 and 4, or stop and treat this as the finding. I still need your read of the log for 18:30:10 to 18:31:30 UTC (tokens, rounds, chunks, web search, `get_bill`, errors) for the cost line.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
