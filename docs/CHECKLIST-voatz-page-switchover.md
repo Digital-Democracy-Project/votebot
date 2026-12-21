@@ -2,7 +2,7 @@
 
 Written 2026-10-29 for Ramon, who said he will set up the front server himself. Plain steps, exact commands, and the way back.
 
-**About the addresses in this file.** This repo is public, so the two machine addresses are written as words in angle brackets: `<the front server's public address: ...>` and `<the Mac Studio's private WireGuard address: ...>`. Take the real values from the production agent's notes and type them in where you see the words. (Older versions of this file, in git history, still hold the real front-server address; changing that address, if it matters, is the owner's decision.)
+**About the addresses in this file.** This repo is public, so machine addresses are written as words in angle brackets, and the real values are in the production agent's notes. There are two in this checklist: `<the front server's public address: ...>` (the front server) and `<the Mac Studio's private WireGuard address: ...>` (how the front server reaches the Mac Studio). The runbook has a third, different one, `<the Mac Studio's private address, as ddp-sync reaches it: ...>`: do not swap it with the WireGuard one. Type the real value in where you see the words. (Git history keeps the older versions of these files, so the removed addresses can still be read there; changing an address, if it matters, is the owner's decision.)
 
 ## What this does, in four lines
 
