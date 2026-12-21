@@ -8,6 +8,7 @@ come from the live bill lookup. api-v3 is reached the same way as every other Op
 Every method returns None when api-v3 cannot answer, so a problem costs the enrichment, never the answer.
 """
 
+import re
 from dataclasses import dataclass, field
 
 import httpx
@@ -37,6 +38,17 @@ class Legislator:
     offices: list[str] = field(default_factory=list)  # "Capitol Office: address; phone"
     links: list[tuple[str, str]] = field(default_factory=list)  # (note, url)
     profile_url: str = ""
+    jurisdiction_code: str = ""  # upper-case code read from the record's jurisdiction id ("OH", "US"); "" if unreadable
+
+
+# The jurisdiction id api-v3 sends ("ocd-jurisdiction/country:us/state:xx/government", ".../district:dc/...", or
+# "ocd-jurisdiction/country:us/government" for the federal one). The code is read from the id, so no state is named here.
+_JURISDICTION_CODE = re.compile(r"/(?:state|district|territory|country):([a-z]{2})(?=/)")
+
+
+def _jurisdiction_code(jurisdiction: dict | None) -> str:
+    codes = _JURISDICTION_CODE.findall(str((jurisdiction or {}).get("id") or ""))
+    return codes[-1].upper() if codes else ""
 
 
 def _person(raw: dict) -> Legislator | None:
@@ -62,6 +74,7 @@ def _person(raw: dict) -> Legislator | None:
         offices=offices,
         links=[(link.get("note") or "", link["url"]) for link in raw.get("links") or [] if isinstance(link, dict) and link.get("url")],
         profile_url=raw.get("openstates_url") or "",
+        jurisdiction_code=_jurisdiction_code(jurisdiction),
     )
 
 
@@ -72,6 +85,17 @@ class PeopleMatch:
 
     people: list[Legislator] = field(default_factory=list)
     total: int = 0
+
+    @property
+    def complete(self) -> bool:
+        """Nobody is missing from `people` (the answer was not cut short by the page size)."""
+        return self.total <= len(self.people)
+
+
+def current_in_state(match: PeopleMatch, state: str) -> list[Legislator]:
+    """The CURRENT people of a complete answer whose jurisdiction is `state` (a code). A state word narrows a list
+    only; it never decides who the person is (VOTEBOT-100)."""
+    return [p for p in match.people if p.current and p.jurisdiction_code == state]
 
 
 class LegislatorLookupService:
@@ -135,6 +159,13 @@ NO_MATCH = (
     "legislator's current role, party or district for \"{asked}\" from memory; if the user seems to mean a "
     "legislator, say you could not find that name and ask for the exact name. Ignore this if the user is not "
     "asking about a legislator."
+)
+
+
+NONE_IN_STATE = (
+    "## No current member of {state} matched \"{asked}\"\n"
+    "The user named {state}, but none of the people below is a current member there. Say so, and do not present "
+    "any of them as the {state} person; ask which one they mean."
 )
 
 
