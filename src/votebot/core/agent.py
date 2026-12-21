@@ -44,6 +44,7 @@ from votebot.services.broker_lookup import (
     format_legislator_scorecard,
     format_org_bill_positions,
     format_org_details,
+    format_sponsored_bills,
 )
 from votebot.services.bill_votes import BillVotesService
 from votebot.services.legislators import NO_MATCH, UNAVAILABLE, LegislatorLookupService, format_legislators
@@ -182,6 +183,10 @@ def asks_about_alignment(message: str, also: re.Pattern[str] | None = None) -> b
         or (also is not None and also.search(message))
         or (_ALIGNMENT_SUBJECT.search(message) and _ALIGNMENT_ABOUT_VOTING.search(message))
     )
+
+
+# On a legislator's page: the words that ask what they sponsored (the `sponsored_bills` intent's words, without the bare "bills")
+ASKS_ABOUT_SPONSORING = re.compile(r"\b(?:co-?)?sponsor\w*|\bauthored\b|\bintroduced\b", re.IGNORECASE)
 
 
 LEGISLATOR_CUES = re.compile(
@@ -329,6 +334,7 @@ class PreModelContext:
     webflow_verification_context: str = ""
     bill_broker_context: str = ""
     legislator_scorecard_context: str = ""
+    legislator_sponsored_context: str = ""
     ask: AskTurn | None = None  # set instead of answering: the voter is asked which session first (VOTEBOT-95)
 
 
@@ -903,6 +909,11 @@ class VoteBotAgent:
         if self._wants_legislator_scorecard(page_context):
             legislator_scorecard_context = await self._prefetch_legislator_scorecard(message, page_context)
 
+        # Step 3g: the bills the page's legislator sponsored (VOTEBOT-103)
+        legislator_sponsored_context = ""
+        if self._wants_legislator_sponsored(message, page_context):
+            legislator_sponsored_context = await self._prefetch_legislator_sponsored(page_context)
+
         # Step 4: Build page info for prompt
         page_info = self._extract_page_info(page_context)
 
@@ -918,6 +929,8 @@ class VoteBotAgent:
             full_context = f"{full_context}\n\n{bill_broker_context}"  # analysis, after the sources of record
         if legislator_scorecard_context:
             full_context = f"{full_context}\n\n{legislator_scorecard_context}"  # scorecard, likewise
+        if legislator_sponsored_context:
+            full_context = f"{full_context}\n\n{legislator_sponsored_context}"  # sponsored bills, likewise
         if self.settings.bill_filter_key == "ocd_bill_id":
             # Legislators are not in the canonical-id index: their facts come live from api-v3
             legislator_info_context = await self._legislator_context_from_api_v3(message, page_context)
@@ -1273,6 +1286,7 @@ class VoteBotAgent:
         webflow_verification_context = pre.webflow_verification_context
         bill_broker_context = pre.bill_broker_context
         legislator_scorecard_context = pre.legislator_scorecard_context
+        legislator_sponsored_context = pre.legislator_sponsored_context
 
         # Step 3: Build page info and system prompt
         page_info = self._extract_page_info(page_context)
@@ -1303,6 +1317,8 @@ class VoteBotAgent:
             full_context = f"{full_context}\n\n{bill_broker_context}"  # analysis, after the sources of record
         if legislator_scorecard_context:
             full_context = f"{full_context}\n\n{legislator_scorecard_context}"  # scorecard, likewise
+        if legislator_sponsored_context:
+            full_context = f"{full_context}\n\n{legislator_sponsored_context}"  # sponsored bills, likewise
         if vote_verification_context:
             # Put verification context first - it's the authoritative source
             full_context = f"{vote_verification_context}\n\n{full_context}"
@@ -1590,6 +1606,13 @@ class VoteBotAgent:
                     "legislator_scorecard", lambda: self._prefetch_legislator_scorecard(message, page_context)
                 )
 
+            # Step 2j: the bills the page's legislator sponsored, when the message asks (VOTEBOT-103)
+            sponsored_task = None
+            if self._wants_legislator_sponsored(message, page_context):
+                sponsored_task = start(
+                    "legislator_sponsored", lambda: self._prefetch_legislator_sponsored(page_context)
+                )
+
             # Step 1: Retrieve relevant context (the lookups above run meanwhile)
             with timings.phase("retrieval"):
                 retrieval_result = await self.retrieval.retrieve(query=message, page_context=page_context)
@@ -1653,6 +1676,8 @@ class VoteBotAgent:
                 pre.bill_broker_context = await broker_task
             if scorecard_task is not None:
                 pre.legislator_scorecard_context = await scorecard_task
+            if sponsored_task is not None:
+                pre.legislator_sponsored_context = await sponsored_task
             return pre
         finally:
             await cancel_and_wait(lookups)
@@ -2655,6 +2680,23 @@ class VoteBotAgent:
             self.broker_lookup.get_legislator_scorecard(page_context.id, _enrichment_deadline.get()),
         )
         return format_legislator_scorecard(card)
+
+    def _wants_legislator_sponsored(self, message: str, page_context: PageContext | None) -> bool:
+        """A legislator page that `_wants_legislator_scorecard` accepts (the person id comes from the page, nothing is
+        looked up by name) and a message that asks what the legislator sponsored (VOTEBOT-103)."""
+        return self._wants_legislator_scorecard(page_context) and bool(ASKS_ABOUT_SPONSORING.search(message))
+
+    async def _prefetch_legislator_sponsored(self, page_context: PageContext) -> str:
+        """The first page of the bills the page's legislator is the primary sponsor of, from the broker. On a failure
+        the text is the "could not be retrieved, do not list from memory" note, never empty: the prompt promises sponsored
+        bills, so a model with no data would answer from memory."""
+        result = await self._settled_broker(
+            "legislator sponsored bills",
+            self.broker_lookup.get_legislator_sponsored_bills(page_context.id, _enrichment_deadline.get()),
+        )
+        # a failure is already logged once where it happens (`_get` for a 404, 503 or transport error, `_settled_broker`
+        # for a timeout or an exception), so no second line is written here
+        return format_sponsored_bills(result)
 
     async def _prefetch_bill_broker_data(self, message: str, page_context: PageContext) -> str:
         """DDP's LegBot analysis of the page's bill, its concept poll when the message asks about it and its
