@@ -259,3 +259,8 @@ async def test_the_non_streaming_path_carries_it_too_with_no_sponsor_word():
     agent.broker_lookup.get_legislator_sponsored_bills.reset_mock()
     await agent.process_message(message="What did she sponsor?", session_id="s", page_context=PageContext(type="general"))
     agent.broker_lookup.get_legislator_sponsored_bills.assert_not_called()
+
+
+def test_the_text_does_not_claim_an_order_the_broker_did_not_promise():
+    out = format_sponsored_bills(parse_sponsored_bills(_body(n=3, total=3)))
+    assert "newest" not in out and "in the broker's order" in out
