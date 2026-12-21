@@ -1,4 +1,4 @@
-"""VOTEBOT-83: the production allowed-origin list names the dev and the stage sites, and the real CORS middleware obeys it.
+"""VOTEBOT-83 and VOTEBOT-14: the production allowed-origin list names the dev, stage, Voatz and production sites, and the real CORS middleware obeys it.
 
 On 2026-11-27 the stage site had no chat, and once it has one, its browser calls to VoteBot (`/votebot/v1/features`,
 `/votebot/v1/content/resolve`) are blocked unless VoteBot answers them with `access-control-allow-origin`. The list is one
@@ -19,6 +19,8 @@ from votebot.config import Settings
 REPO = Path(__file__).resolve().parents[3]
 DEV = "https://dev.digitaldemocracyproject.org"
 STAGE = "https://stage.digitaldemocracyproject.org"
+VOATZ = "https://votebot.digitaldemocracyproject.org"
+PRODUCTION = "https://digitaldemocracyproject.org"
 
 
 def _shipped_line() -> str:
@@ -56,13 +58,19 @@ class TestTheShippedList:
     def test_it_names_the_dev_site_and_the_stage_site(self):
         assert DEV in _shipped() and STAGE in _shipped()
 
+    def test_it_names_the_voatz_address_and_the_production_site(self):
+        assert VOATZ in _shipped() and PRODUCTION in _shipped()
+
+    def test_it_lists_no_origin_twice(self):
+        assert len(_shipped()) == len(set(_shipped()))
+
     def test_settings_accepts_the_line_as_the_container_will_read_it(self, monkeypatch):
         monkeypatch.setenv("ALLOWED_ORIGINS", _shipped_line())
         assert Settings(_env_file=None).allowed_origins == _shipped()
 
 
 class TestTheMiddlewareObeysIt:
-    @pytest.mark.parametrize("origin", [DEV, STAGE])
+    @pytest.mark.parametrize("origin", [DEV, STAGE, VOATZ, PRODUCTION])
     def test_a_listed_site_gets_the_header(self, client, origin):
         assert _acao(client, origin) == origin
 
@@ -73,7 +81,9 @@ class TestTheMiddlewareObeysIt:
             STAGE + ".evil.example",  # starts like stage, is not
             "http://stage.digitaldemocracyproject.org",  # the same host over http
             "https://stage.digitaldemocracyproject.org:8443",  # the same host on another port
-            "https://digitaldemocracyproject.org",  # the production site is a separate cutover item (NEXT-36)
+            "https://www.digitaldemocracyproject.org",  # www is a different origin from the apex
+            "http://digitaldemocracyproject.org",  # the production site over http
+            PRODUCTION + ".evil.example",
             "null",
         ],
     )
