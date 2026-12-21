@@ -185,10 +185,6 @@ def asks_about_alignment(message: str, also: re.Pattern[str] | None = None) -> b
     )
 
 
-# On a legislator's page: the words that ask what they sponsored (the `sponsored_bills` intent's words, without the bare "bills")
-ASKS_ABOUT_SPONSORING = re.compile(r"\b(?:co-?)?sponsor\w*|\bauthored\b|\bintroduced\b", re.IGNORECASE)
-
-
 LEGISLATOR_CUES = re.compile(
     r"(?<!\w)(senators?|sen\.|representatives?|reps?\.|congress(?:man|men|woman|women|person|people)|legislators?|"
     r"assembly(?:man|woman|member)s?|delegates?|lawmakers?|speaker)(?!\w)",
@@ -909,9 +905,9 @@ class VoteBotAgent:
         if self._wants_legislator_scorecard(page_context):
             legislator_scorecard_context = await self._prefetch_legislator_scorecard(message, page_context)
 
-        # Step 3g: the bills the page's legislator sponsored (VOTEBOT-103)
+        # Step 3g: the bills the page's legislator sponsors, always given on their page (VOTEBOT-103, plan R3: the page's own entity)
         legislator_sponsored_context = ""
-        if self._wants_legislator_sponsored(message, page_context):
+        if self._wants_legislator_scorecard(page_context):
             legislator_sponsored_context = await self._prefetch_legislator_sponsored(page_context)
 
         # Step 4: Build page info for prompt
@@ -1606,9 +1602,9 @@ class VoteBotAgent:
                     "legislator_scorecard", lambda: self._prefetch_legislator_scorecard(message, page_context)
                 )
 
-            # Step 2j: the bills the page's legislator sponsored, when the message asks (VOTEBOT-103)
+            # Step 2j: the bills the page's legislator sponsors, always given on their page (VOTEBOT-103)
             sponsored_task = None
-            if self._wants_legislator_sponsored(message, page_context):
+            if self._wants_legislator_scorecard(page_context):
                 sponsored_task = start(
                     "legislator_sponsored", lambda: self._prefetch_legislator_sponsored(page_context)
                 )
@@ -2681,13 +2677,8 @@ class VoteBotAgent:
         )
         return format_legislator_scorecard(card)
 
-    def _wants_legislator_sponsored(self, message: str, page_context: PageContext | None) -> bool:
-        """A legislator page that `_wants_legislator_scorecard` accepts (the person id comes from the page, nothing is
-        looked up by name) and a message that asks what the legislator sponsored (VOTEBOT-103)."""
-        return self._wants_legislator_scorecard(page_context) and bool(ASKS_ABOUT_SPONSORING.search(message))
-
     async def _prefetch_legislator_sponsored(self, page_context: PageContext) -> str:
-        """The first page of the bills the page's legislator is the primary sponsor of, from the broker. On a failure
+        """The first page of the bills the page's legislator sponsors (both roles, with the totals), from the broker. On a failure
         the text is the "could not be retrieved, do not list from memory" note, never empty: the prompt promises sponsored
         bills, so a model with no data would answer from memory."""
         result = await self._settled_broker(

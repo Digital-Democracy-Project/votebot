@@ -233,7 +233,10 @@ async def test_the_non_streaming_path_carries_it_too():
 
     agent, prompts = rest_agent()
     agent.settings = agent.settings.model_copy(update={"ddp_broker_api_root": "https://broker.test"})
-    agent.broker_lookup = SimpleNamespace(get_legislator_scorecard=AsyncMock(return_value=parse_legislator_scorecard(_body())))
+    agent.broker_lookup = SimpleNamespace(
+        get_legislator_scorecard=AsyncMock(return_value=parse_legislator_scorecard(_body())),
+        get_legislator_sponsored_bills=AsyncMock(return_value=None),  # VOTEBOT-103: also fetched on this page, always
+    )
     page = PageContext(type="legislator", id=f"ocd-person/{PERSON}", title="Nancy Pelosi", jurisdiction="US")
     await agent.process_message(message="How aligned is this legislator with voters?", session_id="s", page_context=page)
     assert "DDP Scorecard for This Legislator" in prompts[0]
