@@ -796,6 +796,19 @@ With `--retrieval` it also checks that every chunk retrieved for the bill carrie
 
 "What changed from the previous version" is not a smoke question: diffs are not in the index, so it cannot be answered from retrieval.
 
+### Cutover wiring check
+
+`scripts/cutover_check.py` checks what the smoke test does not: the wiring around the answers. It is read-only, sends no credential and takes only addresses. Each check runs only when its option is given (`--base` alone runs the readiness check); it prints PASS or FAIL per check and exits non-zero on any failure.
+
+```bash
+python scripts/cutover_check.py --base https://<votebot-host> --origin https://<site-host> \
+  --ddp-url https://<site-host>/bill/<jurisdiction>/<session>/<bill id> \
+  --forbid-link <dev site host> --require-link-prefix https://<site-host>/ \
+  --csp https://<site-host>/ wss://<votebot-host> --csp-not https://<site-host>/ wss://<other-votebot-host>
+```
+
+It checks that `/votebot/v1/health/ready` is `healthy`, that `/votebot/v1/features` answers the allowed origin and not another, that one chat answer (and its citations) holds no link containing a forbidden text and at least one link starting with the production page address, and that the site's `Content-Security-Policy` `connect-src` lists the chat address the site was built with. Its logic is tested offline by `tests/unit/test_cutover_check.py` against local fakes. The steps that use it are in the ddp-infra runbook `RUNBOOK-votebot-cutover.md`.
+
 The protocol itself is covered offline by `tests/unit/test_websocket_protocol.py` (handshake, streaming frames including `bill_votes_tool_used`, `context_update`, `ping`, `empty_message`, page-context hand-off to the agent), and the script's own logic by `tests/unit/test_smoke_ws.py`, which runs it against a local server with a faked agent.
 
 ## User Analytics & Production Monitoring
