@@ -94,6 +94,9 @@ class TestPureLogic:
         assert cc.judge_links(["https://other.test/x"], [], "https://site.test/")
         assert cc.judge_links([], [], "https://site.test/")
 
+    def test_a_forbidden_host_is_found_whatever_its_case(self):
+        assert cc.judge_links(["https://DEV.Site.test/x"], ["dev.site.test"], None)
+
     def test_connect_src_is_read_from_either_policy_header(self):
         h = httpx.Headers({"content-security-policy": "a b; connect-src 'self' wss://x.test"})
         assert cc.connect_src(h) == ["'self'", "wss://x.test"]

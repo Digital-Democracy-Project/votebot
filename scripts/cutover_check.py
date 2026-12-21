@@ -20,8 +20,10 @@ What each option adds (a check runs only when its option is given; at least one 
       --forbid-link TEXT (repeatable): no link in the answer or its citations contains TEXT
       --require-link-prefix URL: at least one link starts with URL (run up to --attempts times: the model
       links our own page only some of the time)
-  * --csp PAGE ORIGIN (repeatable): the page's Content-Security-Policy `connect-src` lists ORIGIN; the site
-    builds that list from the chat address it was built with, so this shows which VoteBot the site points at
+  * --csp PAGE ORIGIN (repeatable): the page's Content-Security-Policy `connect-src` lists ORIGIN (the enforced
+    header, else the report-only one the site sends today). The site builds that list from the same
+    `VOTEBOT_WS_URL` the chat uses, so this shows which VoteBot the site was built for; it is not a browser
+    test (the rehearsal's browser step is)
   * --csp-not PAGE ORIGIN: the same list does NOT contain ORIGIN (the other VoteBot)
   * --page PAGE TEXT / --page-not PAGE TEXT: the page answers 200 and does / does not contain TEXT
 
@@ -63,7 +65,7 @@ def links_in(answer: str, citations: list[dict]) -> list[str]:
 
 
 def judge_links(links: list[str], forbid: list[str], require_prefix: str | None) -> list[str]:
-    problems = [f"link {link} contains {bad!r}" for link in links for bad in forbid if bad in link]
+    problems = [f"link {link} contains {bad!r}" for link in links for bad in forbid if bad.lower() in link.lower()]
     if require_prefix and not any(link.startswith(require_prefix) for link in links):
         problems.append(f"no link starts with {require_prefix} ({len(links)} link(s) seen)")
     return problems
