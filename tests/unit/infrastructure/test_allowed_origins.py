@@ -32,6 +32,15 @@ def _shipped_line() -> str:
     return lines[0].split("=", 1)[1]
 
 
+def _shipped_site_base_url() -> str:
+    lines = [
+        line for line in (REPO / "infrastructure/docker/prod.env.defaults").read_text().splitlines()
+        if line.startswith("DDP_SITE_BASE_URL=")
+    ]
+    assert len(lines) == 1, "the defaults file must carry exactly one DDP_SITE_BASE_URL line"
+    return lines[0].split("=", 1)[1]
+
+
 def _shipped() -> list[str]:
     return json.loads(_shipped_line())
 
@@ -67,6 +76,22 @@ class TestTheShippedList:
     def test_settings_accepts_the_line_as_the_container_will_read_it(self, monkeypatch):
         monkeypatch.setenv("ALLOWED_ORIGINS", _shipped_line())
         assert Settings(_env_file=None).allowed_origins == _shipped()
+
+
+class TestTheAnswerLinkBase:
+    """VOTEBOT-124: answer links point at the production site (the apex), applied when the env is re-rendered."""
+
+    def test_it_is_the_production_apex_exactly(self):
+        # exact match: the dev site, a trailing slash and www each differ from it
+        assert _shipped_site_base_url() == PRODUCTION
+
+    def test_it_is_not_the_dev_site(self):
+        assert _shipped_site_base_url() != DEV
+
+    def test_it_has_no_trailing_slash_and_no_www(self):
+        value = _shipped_site_base_url()
+        assert not value.endswith("/")
+        assert "://www." not in value
 
 
 class TestTheMiddlewareObeysIt:
