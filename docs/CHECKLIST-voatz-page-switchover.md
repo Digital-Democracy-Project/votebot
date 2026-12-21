@@ -2,13 +2,15 @@
 
 Written 2026-10-29 for Ramon, who said he will set up the front server himself. Plain steps, exact commands, and the way back.
 
+**About the addresses in this file.** This repo is public, so machine addresses are written as words in angle brackets, and the real values are in the production agent's notes. There are two in this checklist: `<the front server's public address: ...>` (the front server) and `<the Mac Studio's private WireGuard address: ...>` (how the front server reaches the Mac Studio). The runbook has a third, different one, `<the Mac Studio's private address, as ddp-sync reaches it: ...>`: do not swap it with the WireGuard one. Type the real value in where you see the words. (Git history keeps the older versions of these files, so the removed addresses can still be read there; changing an address, if it matters, is the owner's decision.)
+
 ## What this does, in four lines
 
 Voters open `https://votebot.digitaldemocracyproject.org/?ddp_url=<a bill's page>` from a Voatz poll, in the phone's built-in browser. Today that address is the old page on the old server (VoteBot 2.0). On January 1st it becomes the new website's page `/voatz-chat` (merged in ddp-next #87): the chat opens by itself on that bill. The address and the link form do not change. Decisions already made (Ramon, 2026-10-29): the switchover is January 1st with only VoteBot 3.0 addresses (every poll expires at the end of the year, so old Webflow-style links need nothing); the new React page only, no interim old page.
 
 ## What I assumed, and could not check
 
-* **The Voatz address is served by the same ddp-next that serves `dev.digitaldemocracyproject.org` today** (the Mac Studio, `10.0.0.8:3000`, reached over WireGuard from the front server `52.204.100.187`). If the production website is moved to another host before January 1st, do the front-server steps on that host's front server instead.
+* **The Voatz address is served by the same ddp-next that serves `dev.digitaldemocracyproject.org` today** (the Mac Studio, `<the Mac Studio's private WireGuard address: in the production agent's notes>:3000`, reached over WireGuard from the front server `<the front server's public address: in the production agent's notes>`). If the production website is moved to another host before January 1st, do the front-server steps on that host's front server instead.
 * **I cannot read the front server or Cloudflare.** The nginx commands below follow the dev site's file (`ddp-next/deployment/nginx/dev.digitaldemocracyproject.org`), not the live config. Look at the live one first.
 * **I do not know the current Cloudflare record for the Voatz address** (value, proxied or not, TTL). Step 0 writes it down; the way back depends on it.
 * **I do not know whether Voatz accepts a link to a host other than `votebot.digitaldemocracyproject.org`** in a test poll. Step 1 says what to do either way.
@@ -68,11 +70,13 @@ curl -s -D - -o /dev/null -H 'Origin: https://votebot.digitaldemocracyproject.or
 
 Expect `access-control-allow-origin: https://votebot.digitaldemocracyproject.org`. No line means the address is not allowed yet.
 
-## Step 3. The front server (`52.204.100.187`), before DNS moves
+## Step 3. The front server (`<the front server's public address: in the production agent's notes>`), before DNS moves
 
 **3a. Look first.** Open the live nginx config for the dev site and confirm it matches the repo file (it was never installed from the repo; the repo file says so). Check `$connection_upgrade` is defined (the dev block uses it).
 
 **3b. Create the Voatz block.** `/etc/nginx/sites-available/votebot.digitaldemocracyproject.org`:
+
+In the block below, replace the words in angle brackets on the `proxy_pass` line with the Mac Studio's private WireGuard address from the production agent's notes (keep `:3000`).
 
 ```
 server {
@@ -80,7 +84,7 @@ server {
   server_name votebot.digitaldemocracyproject.org;
 
   location / {
-    proxy_pass http://10.0.0.8:3000;
+    proxy_pass http://<the Mac Studio's private WireGuard address: in the production agent's notes>:3000;
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection $connection_upgrade;
@@ -127,7 +131,7 @@ In Cloudflare, set the record's TTL to the lowest it allows (1 minute) so both t
 
 ## Step 5. January 1st: move the address
 
-1. Change the record for `votebot.digitaldemocracyproject.org` to **A, `52.204.100.187`, DNS only (grey cloud)**, as the dev site's record is (the dev file says its DNS points straight at this host with no CDN). Wait a few minutes (`dig +short votebot.digitaldemocracyproject.org` shows the new address).
+1. Change the record for `votebot.digitaldemocracyproject.org` to **A, `<the front server's public address: in the production agent's notes>`, DNS only (grey cloud)**, as the dev site's record is (the dev file says its DNS points straight at this host with no CDN). Wait a few minutes (`dig +short votebot.digitaldemocracyproject.org` shows the new address).
 2. Get the certificate and switch on HTTPS: `sudo certbot --nginx -d votebot.digitaldemocracyproject.org` (it edits the block and adds the redirect, as for the dev site). Until it finishes, browsers show a certificate warning: expected.
 3. **Verify** (from any machine):
    ```
