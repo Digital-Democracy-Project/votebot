@@ -792,6 +792,14 @@ SPONSORED_BILLS_UNAVAILABLE = (
 )
 
 
+SPONSORED_BILLS_NONE_FOUND = (
+    "## Bills This Legislator Sponsors (Digital Democracy Project database)\n"
+    "No sponsored bills were found in our records for this legislator. This may be a gap in our data and is not a fact "
+    "about the legislator. Do not state that the legislator has sponsored no bills, and do not list any sponsored bills "
+    "from memory; say that our records show none and that the list may be incomplete."
+)
+
+
 def format_sponsored_bills(result: SponsoredBills | None) -> str:
     """Markdown for the LLM context: the first page of the bills the page's legislator sponsors, both roles, with how many
     exist in total. Unlike the other formatters, None is NOT empty text: it is the explicit "could not be retrieved" note,
@@ -799,6 +807,8 @@ def format_sponsored_bills(result: SponsoredBills | None) -> str:
     marked block."""
     if result is None:
         return SPONSORED_BILLS_UNAVAILABLE
+    if not result.bills and result.total == 0:
+        return SPONSORED_BILLS_NONE_FOUND
     who = result.name or "This legislator"
     where = f" in {result.jurisdiction}" if result.jurisdiction else ""
     split = ""
@@ -820,7 +830,7 @@ def format_sponsored_bills(result: SponsoredBills | None) -> str:
             parts.append(f"latest action{' ' + bill.latest_action_date if bill.latest_action_date else ''}: {bill.latest_action}")
         lines.append("- " + " | ".join(p for p in parts if p).replace("<", "&lt;").replace(">", "&gt;"))
     if not result.bills:
-        lines.append("(none: the broker lists no bills this legislator sponsors)")
+        lines.append("(no rows on this page)")
     lines.append("</sponsored_bills>")
     if result.total > len(result.bills):
         lines.append(
