@@ -20,7 +20,7 @@ from votebot.services.openstates_client import openstates_base_url, openstates_h
 logger = structlog.get_logger()
 
 TIMEOUT_SECONDS = 5.0
-MAX_CANDIDATES = 4  # shown when a name matches several people
+MAX_CANDIDATES = 20  # shown when a name matches several people: the first answer plus the second lookup, so every candidate is shown
 CHAMBERS = {"upper": "Senate", "lower": "House"}
 
 
@@ -92,12 +92,6 @@ class PeopleMatch:
         return self.total <= len(self.people)
 
 
-def current_in_state(match: PeopleMatch, state: str) -> list[Legislator]:
-    """The CURRENT people of a complete answer whose jurisdiction is `state` (a code). A state word narrows a list
-    only; it never decides who the person is (VOTEBOT-100)."""
-    return [p for p in match.people if p.current and p.jurisdiction_code == state]
-
-
 class LegislatorLookupService:
     """People records from api-v3. None means api-v3 could not answer (a failure); a PeopleMatch with
     no people means it answered and nobody matched. The two are told apart in what the model sees."""
@@ -162,32 +156,26 @@ NO_MATCH = (
 )
 
 
-NONE_IN_STATE = (
-    "## No current member of {state} matched \"{asked}\"\n"
-    "The user named {state}, but none of the people below is a current member there. Say so, and do not present "
-    "any of them as the {state} person; ask which one they mean."
-)
-
-
-def format_legislators(match: PeopleMatch | None, asked: str = "") -> str:
+def format_legislators(match: PeopleMatch | None, asked: str = "", typed_state: str = "") -> str:
     """Markdown for the LLM context: one profile, or the candidates when several people match
-    (so the model asks which one instead of guessing). Current members are preferred over former.
-    A match that api-v3 reports as larger than what it returned says so."""
+    (so the model asks which one instead of guessing). A list shows every candidate with its state and whether
+    they are a current or former member, current ones first, and one sentence on what the voter wrote; the model
+    chooses (VOTEBOT-100). A match that api-v3 reports as larger than what it returned says so."""
     if not match or not match.people:
         return ""
-    people = match.people
-    current = [p for p in people if p.current]
-    pool = current or people
-    if len(pool) > 1 or (len(pool) == 1 and match.total > len(people)):
+    people = sorted(match.people, key=lambda x: not x.current)  # current first; the sort is stable
+    if len(people) > 1 or match.total > len(people):
+        wrote = f"the name \"{asked}\"" + (f" and the state {typed_state}" if typed_state else "")
         lines = [f"## Several legislators match \"{asked}\" ({SOURCE})",
-                 "Do not guess which one the user means; ask them."]
-        if match.total > min(len(pool), MAX_CANDIDATES):
+                 f"The voter wrote {wrote}. Choose the person by that; if more than one fits, ask the voter which one."]
+        if match.total > min(len(people), MAX_CANDIDATES):
             lines.append("More people match than are listed, so ask for a fuller name.")
-        for p in pool[:MAX_CANDIDATES]:
+        for p in people[:MAX_CANDIDATES]:
             role = ", ".join(x for x in (p.title, f"District {p.district}" if p.district else "", p.chamber, p.jurisdiction) if x)
-            lines.append(f"- {p.name}" + (f" ({p.party})" if p.party else "") + (f": {role}" if role else ""))
+            status = "current member" if p.current else "former member"
+            lines.append(f"- {p.name}" + (f" ({p.party})" if p.party else "") + f" [{p.jurisdiction_code or 'state unknown'}, {status}]" + (f": {role}" if role else ""))
         return "\n".join(lines)
-    p = pool[0]
+    p = people[0]
     lines = [f"## Legislator Profile ({SOURCE})", f"**{p.name}**" + (f" ({p.party})" if p.party else "")]
     if p.current:
         role = ", ".join(x for x in (p.title, f"District {p.district}" if p.district else "", p.chamber, p.jurisdiction) if x)

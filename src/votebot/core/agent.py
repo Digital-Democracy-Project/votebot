@@ -48,11 +48,9 @@ from votebot.services.broker_lookup import (
 from votebot.services.bill_votes import BillVotesService
 from votebot.services.legislators import (
     NO_MATCH,
-    NONE_IN_STATE,
     UNAVAILABLE,
     LegislatorLookupService,
     PeopleMatch,
-    current_in_state,
     format_legislators,
 )
 from votebot.services.llm import BillVotesToolResult, LLMService, WebSearchCitation
@@ -3128,9 +3126,8 @@ class VoteBotAgent:
             if not name:
                 return ""
             match = await self.legislators.find_by_name(name, jurisdiction)
-            note = ""
-            if page_type != "legislator":
-                match, note = await self._narrow_by_named_state(message, name, match)
+            typed_state = None if page_type == "legislator" else self._extract_jurisdiction_from_message(message)
+            match = await self._complete_candidates(name, typed_state, match)
             if " " not in name and not LEGISLATOR_CUES.search(message):
                 # One bare word after "Who is" ("Tell me about Jordan") may be a country, a company, a surname
                 # shared by many: trusted only when it names exactly one person; otherwise nothing is added
@@ -3140,8 +3137,7 @@ class VoteBotAgent:
                 return UNAVAILABLE
             # no people is a name that is nobody (or a typo: api-v3 matches substrings, not misspellings), and the
             # model is told not to supply that person's role, party or district from memory
-            text = format_legislators(match, asked=name)
-            return note + "\n\n" + text if note and text else text or NO_MATCH.format(asked=name)
+            return format_legislators(match, asked=name, typed_state=typed_state or "") or NO_MATCH.format(asked=name)
 
         try:
             return await asyncio.wait_for(lookup(), _enrichment_budget_left())
@@ -3149,46 +3145,28 @@ class VoteBotAgent:
             logger.warning("Legislator lookup took too long; telling the model it is unavailable")
             return UNAVAILABLE
 
-    async def _narrow_by_named_state(
-        self, message: str, name: str, first: PeopleMatch | None
-    ) -> tuple[PeopleMatch | None, str]:
-        """VOTEBOT-100 (plan step L1): a state the voter named narrows a LIST of people, never replaces the lookup.
-
-        `first` is today's answer (the name without a state, unchanged). With no state in the message, or one
-        current person or fewer, it is returned as it is. A state word is not always a state ("Virginia Foxx" is a
-        North Carolina member), so a single person is never replaced by a filtered call.
-        - first answer complete, two or more current people: keep the current people of the named state; none of
-          them lives there = nothing narrowed and a note saying so (the voter's state is not dropped silently).
-        - first answer cut short: nobody is chosen from it; ONE more call with the state (current members only)
-          gives a second answer, used the same way if it is complete. If that call fails, runs out of the shared
-          deadline or is itself cut short, the first answer stays and nobody is chosen.
-        Returns (match, note); the note is "" unless nobody of the named state was found.
-        """
-        state = self._extract_jurisdiction_from_message(message)
-        if not state or first is None or not first.people:
-            return first, ""
-        answer: PeopleMatch | None = first
-        if first.complete:
-            if sum(1 for p in first.people if p.current) < 2:
-                return first, ""
-        else:
-            try:
-                # one second short of the hard stop that wraps the whole lookup, so running out of the deadline here
-                # keeps the first answer instead of ending the lookup as "unavailable"
-                answer = await asyncio.wait_for(
-                    self.legislators.find_by_name(name, state), max(0.1, _enrichment_budget_left() - 1.0))
-            except TimeoutError:
-                answer = None
-            if answer is None or not answer.complete:
-                logger.info("Legislator state narrowing skipped", reason="second_call_failed_or_cut_short")
-                return first, ""
-        if answer is None:  # not reachable; for the type checker
-            return first, ""
-        same = current_in_state(answer, state)
-        if same:
-            logger.info("Legislator state narrowing", people=len(same), second_call=answer is not first)
-            return PeopleMatch(same, len(same)), ""
-        return first, NONE_IN_STATE.format(state=state, asked=name)
+    async def _complete_candidates(self, name: str, state: str | None, first: PeopleMatch | None) -> PeopleMatch | None:
+        """VOTEBOT-100 (plan step L1): when the first answer was cut short and the voter typed a state, ONE more
+        lookup by name and state, so the model sees every person of that state. Nobody is filtered out: the second
+        answer's people are added in front of the first's. A failed, late or still-cut-short second call leaves the
+        first answer as it was."""
+        if not state or first is None or not first.people or first.complete:
+            return first
+        try:
+            # one second short of the hard stop that wraps the whole lookup, so running out of the deadline here
+            # keeps the first answer instead of ending the lookup as "unavailable"
+            second = await asyncio.wait_for(
+                self.legislators.find_by_name(name, state), max(0.1, _enrichment_budget_left() - 1.0))
+        except TimeoutError:
+            second = None
+        if second is None or not second.people or not second.complete:
+            logger.info("Legislator second lookup skipped", reason="failed_late_or_cut_short")
+            return first
+        seen = {p.person_id for p in second.people}
+        people = second.people + [p for p in first.people if p.person_id not in seen]
+        # the second answer lists the typed state's people, who are part of the first answer's total: the total stays
+        # the first answer's, so the list still says that more people match than are shown
+        return PeopleMatch(people, max(first.total, len(people)))
 
     async def _prefetch_legislator_info(self, message: str) -> str:
         """
