@@ -1,0 +1,5 @@
+# READ (read only; the VoteBot container log, 18:54:45 to 18:55:20 UTC; to `b490f0e` and `82e5589`), host clock 12-21 19:06:19 UTC
+**One message, one answer** (websocket session `476b79df8357`): `message_preview` "Does this bill cost anything, and are there penalt…", page type bill, VA, **SB796**, session 2026, ocd bill id `aa5d694e…`. **`answer_usage`: path `tool_loop`, input tokens 8,197, output tokens 622, model rounds 1**, `gpt-4.1`; **`bill_text_retrieval` chunk count 3** (document `25532`); `bill_record_rendered` **9,166 characters, about 2,291 tokens, votes 6, names 215, not cut**; **web search: 0 (no trigger line)**; **`get_bill` tool calls: 0**; first token 2,426 ms (retrieval 1,445 ms, bill info prefetch 193 ms); response length **3,045**, confidence **0.75**, requires_human false. **Errors, Tracebacks or tool errors: 0** (also 0 since the 17:36 UTC restart). **Note: a SECOND websocket (`cfeeacd7-0d3`) connected at the same moment; I saw no message on it in the window, so I cannot say whose it is.** I did not judge the answer.
+Voatz off; no emails.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
