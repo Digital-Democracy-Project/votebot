@@ -13,7 +13,7 @@ First written 2026-10-29; brought up to date 2026-12-25 (the plan changed on 202
 | **THE PAGE ADDRESS** | What the Voatz app opens: `https://votebot.digitaldemocracyproject.org` | **UNCHANGED for voters.** On January 1st only the Cloudflare record behind it changes (Step 5, Ramon's step). The name stays the same. |
 | **THE CHAT SERVER** | What the page's chat connects to, a different thing. It is set by `VOTEBOT_WS_URL`. | **THIS is what moves later**: from the `mapapp.digitaldemocracyproject.org` name (being retired) to the website's own host, for the Voatz page and the main website **together**. It is **not** part of the January 1st DNS step. |
 
-**Decided 2026-12-25 (Ramon, pop-up in the PM session, recorded on VOTEBOT-54): option 1, "Same chat server as the main website".** The Voatz page uses the same chat server as the main website, the one setting `VOTEBOT_WS_URL`. On January 1st that is still the `mapapp` name; the website-host move (PLAN-cicd section 8, INFRA-29; the plan allows the name until about January 21st) then moves both pages together. Nothing to build for it. The DNS move (Step 5) is **not blocked** by it. One consequence: the real Voatz-app test must be **repeated on January 1st on the final chat server**, because the dev-address test (Step 1) uses the dev chat server.
+**Decided 2026-12-25 (Ramon, pop-up in the PM session, recorded on VOTEBOT-54): option 1, "Same chat server as the main website".** The Voatz page uses the same chat server as the main website, the one setting `VOTEBOT_WS_URL`. On January 1st that is still the `mapapp` name; the website-host move (PLAN-cicd section 8, INFRA-29; the plan allows the name until about January 21st, 2027) then moves both pages together. That later move is a separate change of the chat server's host; the January 1st app test does not cover it. Nothing to build for it. The DNS move (Step 5) is **not blocked** by it. One consequence: the real Voatz-app test must be **repeated on January 1st on the production chat server in use that day**, because the dev-address test (Step 1) uses the dev chat server.
 
 ## What this does, in four lines
 
@@ -30,7 +30,7 @@ Voters open `https://votebot.digitaldemocracyproject.org/?ddp_url=<a bill's page
 | `DDP_SITE_BASE_URL` not mentioned | VOTEBOT-124 (#141, merged) sets it to `https://digitaldemocracyproject.org` in `infrastructure/docker/prod.env.defaults`. **It reaches production only at the day-of render and restart** (runbook 3.3 and 3.5); a request for it is with the VoteBot notes (64a37e6). Until then the running container still has the old value. |
 | `VOTEBOT_WS_URL` set in a Mac `.env.local` | For production it is the host's container setting; the **prod agent** checks it by name only, never printing a value |
 | The chat connects straight to `wss://mapapp.digitaldemocracyproject.org` | **DECIDED 2026-12-25: same chat server as the main website.** On January 1st the chat server is still the `mapapp` name, the same one the main website uses. It moves later, with the main website, to the website's own host (PLAN-cicd section 8, INFRA-29; the name is allowed until about January 21st); both pages move together. Not a Step 5 blocker. That the website's host really serves the chat paths is **not verified for production**; do not guess the new value, and do not point `VOTEBOT_WS_URL` at a name that will not exist. |
-| Test in the Voatz app mid-December | Still the hard gate; can run **now** on the dev page address (the dev site is on the allowed list). It uses the dev **chat server**, so it must be **repeated on January 1st** with the real page address on the final chat server (Step 5). |
+| Test in the Voatz app mid-December | Still the hard gate; can run **now** on the dev page address (the dev site is on the allowed list). It uses the dev **chat server**, so it must be **repeated on January 1st** with the real page address on the production chat server in use that day (Step 5). |
 
 ## Who does what
 
@@ -149,7 +149,7 @@ In Cloudflare, set the record's TTL to the lowest allowed (1 minute). Wait at le
    curl -s 'https://votebot.digitaldemocracyproject.org/?ddp_url=x' | grep -c '/_next/'     # above 0: the new page
    curl -s -o /dev/null -w '%{http_code}\n' https://votebot.digitaldemocracyproject.org/admin/   # 404, not a Django page
    ```
-3. On a phone (mobile data if you can), open `https://votebot.digitaldemocracyproject.org/?ddp_url=<a real current bill page on the production website>` (ask the PM for one that exists on January 1st): the new look, and the chat opens by itself on that bill. Then once in the Voatz app (step 1's checks, steps 1 to 4, with the real page address). **This repeats the Step 1 test on the final chat server**, since the dev test used the dev chat server. Write the result on VOTEBOT-54. The prod agent reads the logs for errors.
+3. On a phone (mobile data if you can), open `https://votebot.digitaldemocracyproject.org/?ddp_url=<a real current bill page on the production website>` (ask the PM for one that exists on January 1st): the new look, and the chat opens by itself on that bill. Then once in the Voatz app (step 1's checks, steps 1 to 4, with the real page address). **This repeats the Step 1 test on the production chat server in use that day**, since the dev test used the dev chat server. Write the result on VOTEBOT-54. The prod agent reads the logs for errors.
 4. If the chat answer fails only on the real page address, the allowed-origins release is not the cause (it is live): tell the PM first (look first at the chat server, `VOTEBOT_WS_URL`, 3c), do not change DNS again.
 5. Only now: BROKER-334 may ship (polls with the VoteBot link); VOTEBOT-70 (delete the old widget from the repo) is unblocked.
 
@@ -161,7 +161,7 @@ In Cloudflare, set the record's TTL to the lowest allowed (1 minute). Wait at le
 
 ## After it is done
 
-Close VOTEBOT-54 with the step 1 and step 5 results (the step 5 app test is the one on the final chat server). Unblocked by it: BROKER-334, VOTEBOT-70 (then the chat widget epic VOTEBOT-65 can close).
+Close VOTEBOT-54 with the step 1 and step 5 results (the step 5 app test is the one on the production chat server in use that day). Unblocked by it: BROKER-334, VOTEBOT-70 (then the chat widget epic VOTEBOT-65 can close).
 
 ## Open items (not verified)
 
