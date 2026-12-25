@@ -1,156 +1,169 @@
 # Checklist: move the Voatz chat page to the new website (VOTEBOT-54), January 1st
 
-Written 2026-10-29 for Ramon, who said he will set up the front server himself. Plain steps, exact commands, and the way back.
+First written 2026-10-29; brought up to date 2026-12-25 (the plan changed on 2026-11-17 and again in December). Plain steps, the owner of each, and the way back for each.
 
-**About the addresses in this file.** This repo is public, so machine addresses are written as words in angle brackets, and the real values are in the production agent's notes. There are two in this checklist: `<the front server's public address: ...>` (the front server) and `<the Mac Studio's private WireGuard address: ...>` (how the front server reaches the Mac Studio). The runbook has a third, different one, `<the Mac Studio's private address, as ddp-sync reaches it: ...>`: do not swap it with the WireGuard one. Type the real value in where you see the words. (Git history keeps the older versions of these files, so the removed addresses can still be read there; changing an address, if it matters, is the owner's decision.)
+**Owner words used below.** **Ramon** (does it himself), **prod agent** (the production agent, asked through the PM; no one else touches production), **Broker Upgrades** (a change in the broker repo, released by the broker's own release process), **VoteBot** (this repo), **DONE / OPEN** (state today, 2026-12-25). Nothing in this file is a production step run by the author of the file.
+
+**About the addresses in this file.** This repo is public, so machine addresses are not written here. Only the public names `votebot.digitaldemocracyproject.org` and `digitaldemocracyproject.org` appear. Real values (the broker host's public address, the old server's address) are in the production agent's notes. (Git history keeps older versions of this file; changing an address that matters is the owner's decision.)
 
 ## What this does, in four lines
 
-Voters open `https://votebot.digitaldemocracyproject.org/?ddp_url=<a bill's page>` from a Voatz poll, in the phone's built-in browser. Today that address is the old page on the old server (VoteBot 2.0). On January 1st it becomes the new website's page `/voatz-chat` (merged in ddp-next #87): the chat opens by itself on that bill. The address and the link form do not change. Decisions already made (Ramon, 2026-10-29): the switchover is January 1st with only VoteBot 3.0 addresses (every poll expires at the end of the year, so old Webflow-style links need nothing); the new React page only, no interim old page.
+Voters open `https://votebot.digitaldemocracyproject.org/?ddp_url=<a bill's page>` from a Voatz poll, in the phone's built-in browser. Today that address is the old page on the old server (VoteBot 2.0). On January 1st it becomes the new website's page `/voatz-chat` (ddp-next #87): the chat opens by itself on that bill. The address and the link form do not change. Decisions (Ramon): the switchover is January 1st with only VoteBot 3.0 addresses (every poll expires at the end of the year); the new React page only; the website and VoteBot go live together at the main switch-over (INFRA-17), 09:00 UTC on January 1st, with the certificate proved through DNS and **no Cloudflare proxy for the website**.
 
-## What I assumed, and could not check
+## What changed since 2026-10-29 (what is true now)
 
-* **The Voatz address is served by the same ddp-next that serves `dev.digitaldemocracyproject.org` today** (the Mac Studio, `<the Mac Studio's private WireGuard address: in the production agent's notes>:3000`, reached over WireGuard from the front server `<the front server's public address: in the production agent's notes>`). If the production website is moved to another host before January 1st, do the front-server steps on that host's front server instead.
-* **I cannot read the front server or Cloudflare.** The nginx commands below follow the dev site's file (`ddp-next/deployment/nginx/dev.digitaldemocracyproject.org`), not the live config. Look at the live one first.
-* **I do not know the current Cloudflare record for the Voatz address** (value, proxied or not, TTL). Step 0 writes it down; the way back depends on it.
-* **I do not know whether Voatz accepts a link to a host other than `votebot.digitaldemocracyproject.org`** in a test poll. Step 1 says what to do either way.
+| Before | Now |
+|---|---|
+| The website behind the Voatz address would be the dev site's host, reached through the old front server | On January 1st the website is the stage site on the production broker host (ddp-next as a container), and **the broker host's own nginx is the front door**. Nobody edits a front server by hand. The Voatz name's server block is a template change in the broker repo (**Broker Upgrades**), released by the broker process and applied by the **prod agent**. |
+| Certificate by `certbot --nginx` after DNS moves, with a warning window | Certificate proved through a Cloudflare DNS entry, so it can be issued **before** DNS moves: no warning window (**prod agent**; extending that method to this name: OPEN, not verified) |
+| Record A to the front server, grey cloud | Record points at the broker host's public address (from the prod agent), **not proxied** (Ramon's decision: no Cloudflare proxy for the website). Today's setting of this record: **not verified** (Step 0). |
+| `ALLOWED_ORIGINS` needs the Voatz address (to do) | **DONE.** VoteBot 14f54fdf is live (production d116129, 2026-12-21) with exactly four origins: dev, stage, `https://votebot.digitaldemocracyproject.org` and `https://digitaldemocracyproject.org` (VOTEBOT-14). |
+| `DDP_SITE_BASE_URL` not mentioned | VOTEBOT-124 (#141, merged) sets it to `https://digitaldemocracyproject.org` in `infrastructure/docker/prod.env.defaults`. **It reaches production only at the day-of render and restart** (runbook 3.3 and 3.5); a request for it is with the VoteBot notes (64a37e6). Until then the running container still has the old value. |
+| `VOTEBOT_WS_URL` set in a Mac `.env.local` | For production it is the host's container setting; the **prod agent** checks it by name only, never printing a value |
+| The chat connects straight to `wss://mapapp.digitaldemocracyproject.org` | **Will change, OPEN gap.** The `mapapp` public name goes away after January 1st (PLAN-cicd section 8: the chat paths move to the website's own host). That the new host really serves the chat paths on January 1st is **not verified for production**. Until it is settled, `VOTEBOT_WS_URL` must not be pointed at a name that will not exist. Do not guess the new value. |
+| Test in the Voatz app mid-December | Still the hard gate; can run **now** on the dev address (the dev site is on the allowed list). It tests the dev copy: the production path (stage is reachable only over the private VPN) can only be tested on January 1st, Step 5. |
 
 ## Who does what
 
-| Step | Who |
-|---|---|
-| 0 Write down today's setting; 3 front server; 4 TTL; 5 cutover; 6 way back | Ramon |
-| 1 Test in the real Voatz app | Ramon (needs a Voatz test poll) |
-| 2 Allow the Voatz address on production VoteBot | a small pull request (the VoteBot agent prepares it on request), then the prod agent deploys it |
+| Step | What | Owner | State |
+|---|---|---|---|
+| 0 | Write down today's Cloudflare setting of the record (type, value, cloud, TTL, SSL mode) | Ramon | OPEN |
+| 1 | Test in the real Voatz app, iPhone and Android | Ramon (needs a Voatz test poll) | OPEN, can run now |
+| 2 | Allowed addresses on production VoteBot | VoteBot, prod agent | DONE (14f54fdf live 2026-12-21); `DDP_SITE_BASE_URL` render and restart: OPEN, prod agent, on the day |
+| 3a | The server block for the Voatz name in the broker's nginx template | Broker Upgrades (broker repo, released by the broker process) | OPEN |
+| 3b | Apply the release; certificate for the name issued ahead of DNS | prod agent | OPEN |
+| 3c | `VOTEBOT_WS_URL` read by name; what host it names once `mapapp` goes | prod agent, Broker Upgrades, Ramon (decision) | OPEN gap |
+| 3d | Read-only check from outside that the block answers | prod agent | OPEN |
+| 4 | Lower the record's TTL, December 31st 14:00 UTC | Ramon | OPEN |
+| 5 | Move the record, about 16:00 UTC January 1st, only after the main site is up and checked | Ramon; prod agent on standby | OPEN |
+| 6 | The way back | Ramon | ready, never used |
 
 ## When
 
-* **By mid-December:** steps 0, 1, 2 and 3a to 3c (nothing is visible to voters).
-* **December 31st:** step 4 (lower the DNS time-to-live).
-* **January 1st:** step 5. All polls have expired, so no voter is mid-poll and a few minutes of a certificate warning is harmless.
-* Do not send any poll with the VoteBot link from the broker's new builder (BROKER-334) before step 5 is done and verified.
+* **Now to December 29th:** steps 0, 1, 3a to 3d (nothing is visible to voters). Ask the PM to send the production requests by December 29th.
+* **December 31st, 14:00 UTC:** step 4.
+* **January 1st, 09:00 UTC:** the main switch-over (INFRA-17): website and VoteBot together. This checklist does not run it.
+* **January 1st, about 16:00 UTC, only after the main site is up and checked:** step 5. If INFRA-17's runbook names a different quiet hour, use that and start an hour after the main-address checks are green.
+* Do not send any poll carrying the VoteBot link from the broker's new builder (BROKER-334) before step 5 is done and verified.
+* The `mapapp` name must not be removed before the Voatz page's chat address (3c) is settled.
 
-## Step 0. Write down today's setting (5 minutes)
+## Step 0. Write down today's setting (Ramon, 5 minutes)
 
-In Cloudflare, open the DNS record for `votebot.digitaldemocracyproject.org` and write down: type, value, proxy status (orange or grey cloud), TTL. Paste it into VOTEBOT-54. **This is the way back.**
+In Cloudflare, open the DNS record for `votebot.digitaldemocracyproject.org` and write down: type, value, cloud (orange proxied or grey DNS only), TTL, and the zone's SSL mode. Paste it into VOTEBOT-54 (no secrets). **Not verified today: nobody has read it.** The record must end up **unproxied**, so also note whether it is proxied now.
 
-## Step 1. Test the page in the real Voatz app (mid-December)
+* Check: the comment on VOTEBOT-54 has all values.
+* Way back: nothing changed yet. This note is the way back for every later step.
 
-The page works on any address of the new website at `/voatz-chat`, so you can test before touching DNS:
+## Step 1. Test the page in the real Voatz app (Ramon, can run now)
+
+The page works on any address of the new website at `/voatz-chat`, so test before touching DNS:
 
 1. In a Voatz **test** event (the test precinct), set a link to
    `https://dev.digitaldemocracyproject.org/voatz-chat?ddp_url=https://dev.digitaldemocracyproject.org/bill/FL/2026E/HB%205601E`
-   (If Voatz refuses a link to that host, wait and run this step after step 5, with the real `votebot.` address, before the first real poll.)
-2. Open it from the app on **an iPhone and an Android phone**. Check each of these:
-   - the page opens inside the app, with no browser buttons;
-   - the chat opens by itself and says it can answer questions about **HB 5601E**;
-   - type a question: an answer streams in and finishes;
-   - the three quick buttons (Summary, Pros & cons, Status & votes) appear and one works;
+   (First check the bill page opens in a normal browser on the dev site; if that bill has gone, ask the PM for another real one. If Voatz refuses a link to that host, run this step after step 5 with the real `votebot.` address, before the first real poll.)
+2. Open it from the app on **an iPhone and an Android phone** (Wi-Fi off for one of the two runs). Check each of these:
+   - the page opens inside the app, not in Safari or Chrome (failure: blank for more than 10 seconds, certificate warning);
+   - within 5 seconds the chat opens by itself and says it can answer about **HB 5601E** (failure: the website's home page, a "general questions" chat, "Offline" or "Error");
+   - type "What does this bill do?": an answer streams in and finishes (failure: "Error: Sorry, I encountered an error", nothing for 30 seconds; a "temporarily unavailable" notice is VoteBot's own limit, not the test);
+   - the three quick buttons (Summary, Pros and cons, Status and votes) appear and at least one works;
    - the chat fills the screen, the keyboard does not hide the text box, turning the phone sideways still works;
-   - close the chat: the landing page with a button shows; reopen it;
-   - closing the pop-up and opening the link again starts a fresh chat (no error).
-3. Write the result (pass, or what failed, with a screenshot) on VOTEBOT-54. **This is the hard gate: if any check fails, stop and tell the VoteBot agent.**
+   - close the chat (X): the landing page with a button shows; reopen it;
+   - close the pop-up, tap the link again: a fresh chat starts with no error.
+3. Screenshot the chat opening, the answer and the quick buttons. Write phone model, system version, Voatz app version and pass or fail per check on VOTEBOT-54. **This is the hard gate: if any check fails, stop and tell the VoteBot agent.**
 
-## Step 2. Allow the Voatz address on production VoteBot
+* Way back: nothing in production changed.
 
-The page calls two things on VoteBot from the browser (`/votebot/v1/content/resolve` and `/votebot/v1/features`), and VoteBot only answers addresses on its allowed list. The list is one line in `infrastructure/docker/prod.env.defaults`:
+## Step 2. Allowed addresses on production VoteBot (DONE; one part OPEN)
+
+DONE: production VoteBot 14f54fdf allows exactly four origins, the Voatz address and the production apex among them. The line is in `infrastructure/docker/prod.env.defaults`:
 
 ```
 ALLOWED_ORIGINS=["https://dev.digitaldemocracyproject.org","https://stage.digitaldemocracyproject.org","https://votebot.digitaldemocracyproject.org","https://digitaldemocracyproject.org"]
 ```
 
-(VOTEBOT-83 added the stage site: its chat calls VoteBot from the browser too. VOTEBOT-14 added the Voatz address and the production website's own address, `https://digitaldemocracyproject.org`, the address the new site's canonical links use.)
-
-That is a pull request on the votebot repo, then the prod agent re-renders the env and restarts the container (runbook sections 3.2 to 3.5). It can ship any time before January 1st: an extra allowed address is harmless. **Check it worked** (nothing changes, safe from any machine):
+The page calls two things on VoteBot from the browser (`/votebot/v1/content/resolve` and `/votebot/v1/features`), and VoteBot answers only addresses on this list. A read-only check (safe from any machine; `<chat host>` is whichever public host serves the chat paths today, see the `mapapp` gap above):
 
 ```
-curl -s -D - -o /dev/null -H 'Origin: https://votebot.digitaldemocracyproject.org' \
-  https://mapapp.digitaldemocracyproject.org/votebot/v1/features | grep -i access-control-allow-origin
+python scripts/cutover_check.py --base https://<chat host> --origin https://votebot.digitaldemocracyproject.org
 ```
 
-Expect `access-control-allow-origin: https://votebot.digitaldemocracyproject.org`. No line means the address is not allowed yet.
+Expect PASS for the allowed origin and a refusal for a made-up one. (Or: `curl -s -D - -o /dev/null -H 'Origin: https://votebot.digitaldemocracyproject.org' https://<chat host>/votebot/v1/features | grep -i access-control-allow-origin` shows that origin back.)
 
-## Step 3. The front server (`<the front server's public address: in the production agent's notes>`), before DNS moves
+OPEN (prod agent, on the day): `DDP_SITE_BASE_URL=https://digitaldemocracyproject.org` (VOTEBOT-124, merged in #141) takes effect only when `infrastructure/render-env.sh` is run and the container restarted (runbook 3.3 and 3.5). Do it with the main switch-over, not earlier: answers would otherwise link to the production apex before the site is live.
 
-**3a. Look first.** Open the live nginx config for the dev site and confirm it matches the repo file (it was never installed from the repo; the repo file says so). Check `$connection_upgrade` is defined (the dev block uses it).
+* Way back: revert the PR line, re-render, restart (runbook 3.3 and 3.5). An extra allowed address is harmless.
 
-**3b. Create the Voatz block.** `/etc/nginx/sites-available/votebot.digitaldemocracyproject.org`:
+## Step 3. The server block, certificate and checks (before DNS moves)
 
-In the block below, replace the words in angle brackets on the `proxy_pass` line with the Mac Studio's private WireGuard address from the production agent's notes (keep `:3000`).
+**Not Ramon's step and not done by hand.** The broker host's nginx is built from the broker repo's template (`infra/nginx/templates/default.conf.template`, in `ddp-broker-py`). Adding the Voatz name is a template change there (**Broker Upgrades**), released by the broker's release process, and applied by the **prod agent**. Nobody edits the live front server by hand.
 
-```
-server {
-  listen 80;
-  server_name votebot.digitaldemocracyproject.org;
+**3a. Broker Upgrades: the server block.** What the block must do (the broker owner writes the exact text; it follows the stage block in the template):
 
-  location / {
-    proxy_pass http://<the Mac Studio's private WireGuard address: in the production agent's notes>:3000;
-    proxy_http_version 1.1;
-    proxy_set_header Upgrade $http_upgrade;
-    proxy_set_header Connection $connection_upgrade;
-    proxy_set_header Host $host;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_buffering off;
-    proxy_read_timeout 120s;
-  }
-}
-```
+* public, no VPN rule (Voatz phones come from anywhere); its own certificate;
+* pass the original Host through (`proxy_set_header Host $host;`): the website shows the Voatz page only when it sees this exact Host (`src/middleware.ts`, `VOATZ_CHAT_HOST` in ddp-next). Without it every visit gets the normal home page;
+* no sign-in, no `/api/`, no `/admin/` on this name (answer 404);
+* port 80 redirects to https if the other public names do the same;
+* whether it sends the website's edge secret (`X-DDP-Edge`, NEXT-253) like the main address is the broker owner's decision. Open question, not guessed here.
 
-Three things this block deliberately does **not** have, so do not copy them from the dev file:
+If INFRA-17 adds this name to the main address's public block instead, no separate block is needed.
 
-* **`proxy_set_header Host $host;` stays.** The website shows the Voatz page only when it sees this exact Host (`src/middleware.ts`, `VOATZ_CHAT_HOST`). Without it every visit gets the normal home page.
-* **No `X-DDP-Edge` line.** On the dev site that header belongs to the website's admin proxy (`src/middleware.ts`), which is switched off; the website redirects `/admin` to the admin's own address anyway (see the check below). Do not add the header: the Voatz address should never serve the admin.
-* **No `/ws/chat` or `/votebot/` sections.** The dev file contains two (from VOTEBOT-61) that send chat traffic to the Mac's dev VoteBot; they were never installed and must not be here. The page's chat connects straight to `wss://mapapp.digitaldemocracyproject.org`, not through this server.
+**3b. Prod agent: apply and certificate.** Apply the released template; the certificate for the name is issued through the Cloudflare DNS method, ahead of DNS. Extending that method to this name is **not verified**.
 
-**3c. Switch it on and test before DNS moves.**
+**3c. `VOTEBOT_WS_URL`: OPEN gap.** The prod agent checks it exists by name only (never print values); the page reads it on each request. What host it names after the `mapapp` public name goes away (PLAN-cicd section 8; the chat paths move to the website's own host) is **not verified for production**. The `ddp_url` resolve calls use the same host. Decision and any change go through the PM; this file does not guess a value. **Gate:** it does not block the main switch-over at 09:00 UTC; it **blocks step 5** (moving the Voatz record) until Ramon, through the PM, names the host the page's chat uses on January 1st and the prod agent confirms it answers. If it is still open at 16:00 UTC, step 5 waits (the old page stays; polls are not sent, BROKER-334).
+
+**3d. Prod agent: read-only checks before DNS moves** (from the broker host, resolving the name locally):
 
 ```
-sudo ln -s /etc/nginx/sites-available/votebot.digitaldemocracyproject.org /etc/nginx/sites-enabled/
-sudo nginx -t && sudo systemctl reload nginx
-curl -s --resolve votebot.digitaldemocracyproject.org:80:127.0.0.1 \
-  'http://votebot.digitaldemocracyproject.org/?ddp_url=x' | grep -o '<title>[^<]*</title>'
-curl -s -D - -o /dev/null --resolve votebot.digitaldemocracyproject.org:80:127.0.0.1 \
-  http://votebot.digitaldemocracyproject.org/admin/ | grep -i -E '^HTTP|^location'
+curl -s --resolve votebot.digitaldemocracyproject.org:443:127.0.0.1 'https://votebot.digitaldemocracyproject.org/?ddp_url=x' | grep -o '<title>[^<]*</title>'
+curl -s --resolve votebot.digitaldemocracyproject.org:443:127.0.0.1 'https://votebot.digitaldemocracyproject.org/?ddp_url=x' | grep -c '/_next/'
+curl -s -o /dev/null -w '%{http_code}\n' --resolve votebot.digitaldemocracyproject.org:443:127.0.0.1 https://votebot.digitaldemocracyproject.org/admin/
 ```
 
-Expect `<title>VoteBot - Digital Democracy Project</title>` and, for the admin, `307` with a `location:` pointing at the admin's own address (today `https://admin-dev.digitaldemocracyproject.org/admin/`), never a Django page. (When I ran the same checks directly against the live website on the Mac, the page title and the 307 were exactly that.) (The old page has the same title: the next step tells them apart.) Then confirm the page is the new one: the same `curl` piped to `grep -c '/_next/'` prints a number above 0 (the old page has `./dist/ddp-chat.min.js` and no `/_next/`).
+Expect the title `VoteBot - Digital Democracy Project`, a `/_next/` count above 0 (the old page has `./dist/ddp-chat.min.js` and no `/_next/`), and `404` for `/admin/`. The certificate served for the name must be this name's own, not the stage name's.
 
-**3d. Check the website's setting** (names only, never print values):
+* Way back: remove the Voatz block (revert the template change through the broker release process) and reload nginx. Nothing points at it yet, so no voter is affected.
 
-```
-grep -c '^VOTEBOT_WS_URL=' ~/Developer/repos/ddp-next/.env.local
-```
+## Step 4. December 31st, 14:00 UTC: make DNS fast to change (Ramon, 5 minutes)
 
-Expect `1`. Nothing else is needed: the page reads it on each request.
+In Cloudflare, set the record's TTL to the lowest allowed (1 minute). Wait at least as long as the OLD TTL written in step 0 (if it was a day, do this on December 30th instead). If Cloudflare shows only "Auto" and will not let you edit it, the record is proxied: tell the PM (the record must be unproxied for step 5).
 
-## Step 4. December 31st: make DNS fast to change
+* Check: Cloudflare shows the new TTL.
+* Way back: set the TTL back to the step 0 value.
 
-In Cloudflare, set the record's TTL to the lowest it allows (1 minute) so both the move and the way back take effect within minutes.
+## Step 5. January 1st, about 16:00 UTC: move the address (Ramon; prod agent on standby)
 
-## Step 5. January 1st: move the address
+**Start only when all three hold:** the main website address is up and checked (the Voatz page is the same website); the step 1 hard gate has passed (or Voatz refused the dev link and step 1 is deferred to step 5); and 3c is settled. The record points at the broker host's public address, which the prod agent gives Ramon (not written in any repo).
 
-1. Change the record for `votebot.digitaldemocracyproject.org` to **A, `<the front server's public address: in the production agent's notes>`, DNS only (grey cloud)**, as the dev site's record is (the dev file says its DNS points straight at this host with no CDN). Wait a few minutes (`dig +short votebot.digitaldemocracyproject.org` shows the new address).
-2. Get the certificate and switch on HTTPS: `sudo certbot --nginx -d votebot.digitaldemocracyproject.org` (it edits the block and adds the redirect, as for the dev site). Until it finishes, browsers show a certificate warning: expected.
-3. **Verify** (from any machine):
+1. Change the record for `votebot.digitaldemocracyproject.org` to **A, the address the prod agent gives, DNS only (grey cloud, no Cloudflare proxy)**, TTL 1 minute. Wait about 5 minutes (`dig +short votebot.digitaldemocracyproject.org` shows the new address).
+2. **Verify** from any machine (or the prod agent, read-only, from outside):
    ```
    curl -s 'https://votebot.digitaldemocracyproject.org/?ddp_url=x' | grep -c '/_next/'     # above 0: the new page
-   curl -s -D - -o /dev/null https://votebot.digitaldemocracyproject.org/admin/ | grep -i -E '^HTTP|^location'   # 307 to the admin's own address, not a Django page
+   curl -s -o /dev/null -w '%{http_code}\n' https://votebot.digitaldemocracyproject.org/admin/   # 404, not a Django page
    ```
-4. Open the link on a phone in a normal browser, then once more in the Voatz app (step 1's checks, with the real address). Write the result on VOTEBOT-54.
-5. Only now: BROKER-334 may ship (polls with the VoteBot link), VOTEBOT-70 (delete the old widget from the repo) is unblocked.
+3. On a phone (mobile data if you can), open `https://votebot.digitaldemocracyproject.org/?ddp_url=<a real current bill page on the production website>` (ask the PM for one that exists on January 1st): the new look, and the chat opens by itself on that bill. Then once in the Voatz app (step 1's checks, steps 1 to 4, with the real address). Write the result on VOTEBOT-54. The prod agent reads the logs for errors.
+4. If the chat answer fails only on the real address, the allowed-origins release is not the cause (it is live): tell the PM first (likely the `VOTEBOT_WS_URL` gap, 3c), do not change DNS again.
+5. Only now: BROKER-334 may ship (polls with the VoteBot link); VOTEBOT-70 (delete the old widget from the repo) is unblocked.
 
-## The way back (if anything in step 5 fails)
+## Step 6. The way back (Ramon, 5 minutes; if anything in step 5 fails)
 
-1. In Cloudflare, set the record back to **exactly what you wrote down in step 0** (value, proxy status, TTL). With the 1-minute TTL it takes effect within minutes.
-2. Nothing to restart: the old page keeps running on the old server, frozen on the branch `legacy-webflow`. If a stale copy shows, purge Cloudflare's cache for that address.
-3. Leave the front-server block in place (nothing points at it) and write what failed on VOTEBOT-54.
+1. In Cloudflare, set the record back to **exactly what you wrote in step 0** (type, value, cloud, TTL). With the 1-minute TTL it takes effect in minutes; some phones keep the old answer a little longer.
+2. The old page keeps running on the old server, frozen on the branch `legacy-webflow`, until the new page is accepted. **Whether it still runs today is not verified** (last read in October). Do not turn the old server off at launch before the Voatz page is accepted: it also holds the main site's old chat. If a stale copy shows, purge Cloudflare's cache for that address.
+3. Leave the new server block in place (nothing points at it) and write what failed on VOTEBOT-54.
 
 ## After it is done
 
 Close VOTEBOT-54 with the step 1 and step 5 results. Unblocked by it: BROKER-334, VOTEBOT-70 (then the chat widget epic VOTEBOT-65 can close).
 
+## Open items (not verified)
+
+* Today's Cloudflare record for the Voatz name (value, cloud, TTL, SSL mode) and whether it is proxied.
+* The live nginx config on the broker host; the broker host's public address; whether the DNS-method certificate can cover this name.
+* `VOTEBOT_WS_URL` in production and the host it names once `mapapp` goes (PLAN-cicd section 8; not verified for production).
+* Whether the old server's page still runs.
+* Whether Voatz accepts a test-poll link to the dev host, and any restriction in its in-app browser.
+* The exact quiet hour for the main switch-over (INFRA-17 runbook).
+* No step of this checklist has been run on the broker host, in Cloudflare or in the Voatz app.
+
 ## Evidence for the facts above
 
-The route and its host rule: ddp-next #87 (`src/middleware.ts`, `src/app/voatz-chat/`, `docs/primitives.md`); the dev front-server file and its comments: `ddp-next/deployment/nginx/dev.digitaldemocracyproject.org`; the allowed-origins line: `infrastructure/docker/prod.env.defaults` and `docs/RUNBOOK-civic-host-ddp-next.md` 4.1; the decisions: VOTEBOT-54 comments of 2026-10-29. I ran the route and the host rule in a real browser against a production build on a mapped hostname (23 of 23 checks), and the page's Host check against the live dev site's server (`Host: votebot.digitaldemocracyproject.org` returns the VoteBot page title). I have not run any step of this checklist on the front server, in Cloudflare, or in the Voatz app.
+The route and its host rule: ddp-next #87 (`src/middleware.ts`, `src/app/voatz-chat/`, `docs/primitives.md`); the allowed-origins and base-URL lines: `infrastructure/docker/prod.env.defaults` and `docs/RUNBOOK-civic-host-ddp-next.md` 4.1; the decisions and plan: VOTEBOT-54 comments and description, the plan note of 2026-12-20, ddp-infra PLAN-cicd (sections 7 and 8) and INFRA-17; the server-block pattern: the stage block in the broker repo's nginx template.
