@@ -46,7 +46,13 @@ from votebot.services.broker_lookup import (
     format_org_details,
 )
 from votebot.services.bill_votes import BillVotesService
-from votebot.services.legislators import NO_MATCH, UNAVAILABLE, LegislatorLookupService, format_legislators
+from votebot.services.legislators import (
+    NO_MATCH,
+    UNAVAILABLE,
+    LegislatorLookupService,
+    PeopleMatch,
+    format_legislators,
+)
 from votebot.services.llm import BillVotesToolResult, LLMService, WebSearchCitation
 from votebot.services.openstates_client import openstates_base_url, openstates_headers
 from votebot.services.web_search import WebSearchService, WebSearchResult
@@ -3120,6 +3126,8 @@ class VoteBotAgent:
             if not name:
                 return ""
             match = await self.legislators.find_by_name(name, jurisdiction)
+            typed_state = None if page_type == "legislator" else self._extract_jurisdiction_from_message(message)
+            match = await self._complete_candidates(name, typed_state, match)
             if " " not in name and not LEGISLATOR_CUES.search(message):
                 # One bare word after "Who is" ("Tell me about Jordan") may be a country, a company, a surname
                 # shared by many: trusted only when it names exactly one person; otherwise nothing is added
@@ -3129,13 +3137,36 @@ class VoteBotAgent:
                 return UNAVAILABLE
             # no people is a name that is nobody (or a typo: api-v3 matches substrings, not misspellings), and the
             # model is told not to supply that person's role, party or district from memory
-            return format_legislators(match, asked=name) or NO_MATCH.format(asked=name)
+            return format_legislators(match, asked=name, typed_state=typed_state or "") or NO_MATCH.format(asked=name)
 
         try:
             return await asyncio.wait_for(lookup(), _enrichment_budget_left())
         except asyncio.TimeoutError:
             logger.warning("Legislator lookup took too long; telling the model it is unavailable")
             return UNAVAILABLE
+
+    async def _complete_candidates(self, name: str, state: str | None, first: PeopleMatch | None) -> PeopleMatch | None:
+        """VOTEBOT-100 (plan step L1): when the first answer was cut short and the voter typed a state, ONE more
+        lookup by name and state, so the model sees every person of that state. Nobody is filtered out: the second
+        answer's people are added in front of the first's. A failed, late or still-cut-short second call leaves the
+        first answer as it was."""
+        if not state or first is None or not first.people or first.complete:
+            return first
+        try:
+            # one second short of the hard stop that wraps the whole lookup, so running out of the deadline here
+            # keeps the first answer instead of ending the lookup as "unavailable"
+            second = await asyncio.wait_for(
+                self.legislators.find_by_name(name, state), max(0.1, _enrichment_budget_left() - 1.0))
+        except TimeoutError:
+            second = None
+        if second is None or not second.people or not second.complete:
+            logger.info("Legislator second lookup skipped", reason="failed_late_or_cut_short")
+            return first
+        seen = {p.person_id for p in second.people}
+        people = second.people + [p for p in first.people if p.person_id not in seen]
+        # the second answer lists the typed state's people, who are part of the first answer's total: the total stays
+        # the first answer's, so the list still says that more people match than are shown
+        return PeopleMatch(people, max(first.total, len(people)))
 
     async def _prefetch_legislator_info(self, message: str) -> str:
         """

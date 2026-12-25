@@ -158,11 +158,13 @@ class TestFormatting:
 
     def test_several_current_matches_are_listed_and_the_model_is_told_to_ask(self):
         text = format_legislators(PeopleMatch([self._p(), self._p(name="Ashley Moody Jr", person_id="b", party="Democratic")], 2), asked="Moody")
-        assert "Several legislators match \"Moody\"" in text and "ask them" in text and "Ashley Moody Jr (Democratic)" in text
+        assert "Several legislators match \"Moody\"" in text and "ask the voter which one" in text and "Ashley Moody Jr (Democratic)" in text
 
-    def test_current_members_are_preferred_over_former_ones(self):
+    def test_former_members_are_listed_flagged_after_the_current_ones(self):  # VOTEBOT-100: the model sees everyone
         text = format_legislators(PeopleMatch([self._p(current=False, name="Old Moody"), self._p()], 2), asked="Moody")
-        assert "Ashley Moody" in text and "Old Moody" not in text and "Several" not in text
+        rows = [ln for ln in text.splitlines() if ln.startswith("- ")]
+        assert "Ashley Moody" in rows[0] and "current member" in rows[0]
+        assert "Old Moody" in rows[1] and "former member" in rows[1]
 
     def test_a_former_legislator_alone_is_said_to_be_former(self):
         assert "a former legislator" in format_legislators(PeopleMatch([self._p(current=False, title="", chamber="")], 1))
