@@ -284,6 +284,13 @@ health check fails with `DisallowedHost` because Django rejects requests address
 `DDP_BROKER_API_ROOT` cannot simply be `http://web:8000`; use the address ddp-sync uses, or have the broker's
 `ALLOWED_HOSTS` extended.
 
+**The broker's private door (INFRA-29 Stage V).** `infrastructure/docker/prod.env.defaults` sets `DDP_BROKER_API_ROOT=http://nginx:8081`: the broker's
+nginx listens on 8081 inside its own container (never published), on the shared broker network, serves only VoteBot's GET reads, and sends the
+public name as `Host` itself, so the `DisallowedHost` warning above does not apply to it. The code takes any `http` or `https` root with a port
+(it only strips a trailing `/` and appends the path). Before this value is rendered, the broker's door must be live and the name `nginx` must
+resolve from VoteBot's own container (`getent hosts nginx`, words only), and one GET of `/api/jurisdictions/` from that container must answer 200. After the recreate, `Broker lookup failed` in VoteBot's log means roll back at once. **Rollback:** put `DDP_BROKER_API_ROOT=https://mapapp.digitaldemocracyproject.org`
+back in the defaults file, run `render-env.sh`, recreate VoteBot.
+
 #### 3.3.1 Rendering `.env` from Secrets Manager instead of typing it (VOTEBOT-14)
 
 Like ddp-sync, the host resolves the secrets itself, so nobody types or pastes one:
