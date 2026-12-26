@@ -44,9 +44,16 @@ from votebot.services.broker_lookup import (
     format_legislator_scorecard,
     format_org_bill_positions,
     format_org_details,
+    format_sponsored_bills,
 )
 from votebot.services.bill_votes import BillVotesService
-from votebot.services.legislators import NO_MATCH, UNAVAILABLE, LegislatorLookupService, format_legislators
+from votebot.services.legislators import (
+    NO_MATCH,
+    UNAVAILABLE,
+    LegislatorLookupService,
+    PeopleMatch,
+    format_legislators,
+)
 from votebot.services.llm import BillVotesToolResult, LLMService, WebSearchCitation
 from votebot.services.openstates_client import openstates_base_url, openstates_headers
 from votebot.services.web_search import WebSearchService, WebSearchResult
@@ -329,6 +336,7 @@ class PreModelContext:
     webflow_verification_context: str = ""
     bill_broker_context: str = ""
     legislator_scorecard_context: str = ""
+    legislator_sponsored_context: str = ""
     ask: AskTurn | None = None  # set instead of answering: the voter is asked which session first (VOTEBOT-95)
 
 
@@ -903,6 +911,11 @@ class VoteBotAgent:
         if self._wants_legislator_scorecard(page_context):
             legislator_scorecard_context = await self._prefetch_legislator_scorecard(message, page_context)
 
+        # Step 3g: the bills the page's legislator sponsors, always given on their page (VOTEBOT-103, plan R3: the page's own entity)
+        legislator_sponsored_context = ""
+        if self._wants_legislator_scorecard(page_context):
+            legislator_sponsored_context = await self._prefetch_legislator_sponsored(page_context)
+
         # Step 4: Build page info for prompt
         page_info = self._extract_page_info(page_context)
 
@@ -918,6 +931,8 @@ class VoteBotAgent:
             full_context = f"{full_context}\n\n{bill_broker_context}"  # analysis, after the sources of record
         if legislator_scorecard_context:
             full_context = f"{full_context}\n\n{legislator_scorecard_context}"  # scorecard, likewise
+        if legislator_sponsored_context:
+            full_context = f"{full_context}\n\n{legislator_sponsored_context}"  # sponsored bills, likewise
         if self.settings.bill_filter_key == "ocd_bill_id":
             # Legislators are not in the canonical-id index: their facts come live from api-v3
             legislator_info_context = await self._legislator_context_from_api_v3(message, page_context)
@@ -1273,6 +1288,7 @@ class VoteBotAgent:
         webflow_verification_context = pre.webflow_verification_context
         bill_broker_context = pre.bill_broker_context
         legislator_scorecard_context = pre.legislator_scorecard_context
+        legislator_sponsored_context = pre.legislator_sponsored_context
 
         # Step 3: Build page info and system prompt
         page_info = self._extract_page_info(page_context)
@@ -1303,6 +1319,8 @@ class VoteBotAgent:
             full_context = f"{full_context}\n\n{bill_broker_context}"  # analysis, after the sources of record
         if legislator_scorecard_context:
             full_context = f"{full_context}\n\n{legislator_scorecard_context}"  # scorecard, likewise
+        if legislator_sponsored_context:
+            full_context = f"{full_context}\n\n{legislator_sponsored_context}"  # sponsored bills, likewise
         if vote_verification_context:
             # Put verification context first - it's the authoritative source
             full_context = f"{vote_verification_context}\n\n{full_context}"
@@ -1590,6 +1608,13 @@ class VoteBotAgent:
                     "legislator_scorecard", lambda: self._prefetch_legislator_scorecard(message, page_context)
                 )
 
+            # Step 2j: the bills the page's legislator sponsors, always given on their page (VOTEBOT-103)
+            sponsored_task = None
+            if self._wants_legislator_scorecard(page_context):
+                sponsored_task = start(
+                    "legislator_sponsored", lambda: self._prefetch_legislator_sponsored(page_context)
+                )
+
             # Step 1: Retrieve relevant context (the lookups above run meanwhile)
             with timings.phase("retrieval"):
                 retrieval_result = await self.retrieval.retrieve(query=message, page_context=page_context)
@@ -1653,6 +1678,8 @@ class VoteBotAgent:
                 pre.bill_broker_context = await broker_task
             if scorecard_task is not None:
                 pre.legislator_scorecard_context = await scorecard_task
+            if sponsored_task is not None:
+                pre.legislator_sponsored_context = await sponsored_task
             return pre
         finally:
             await cancel_and_wait(lookups)
@@ -2656,6 +2683,18 @@ class VoteBotAgent:
         )
         return format_legislator_scorecard(card)
 
+    async def _prefetch_legislator_sponsored(self, page_context: PageContext) -> str:
+        """The first page of the bills the page's legislator sponsors (both roles, with the totals), from the broker. On a failure
+        the text is the "could not be retrieved, do not list from memory" note, never empty: the prompt promises sponsored
+        bills, so a model with no data would answer from memory."""
+        result = await self._settled_broker(
+            "legislator sponsored bills",
+            self.broker_lookup.get_legislator_sponsored_bills(page_context.id, _enrichment_deadline.get()),
+        )
+        # a failure is already logged once where it happens (`_get` for a 404, 503 or transport error, `_settled_broker`
+        # for a timeout or an exception), so no second line is written here
+        return format_sponsored_bills(result)
+
     async def _prefetch_bill_broker_data(self, message: str, page_context: PageContext) -> str:
         """DDP's LegBot analysis of the page's bill, its concept poll when the message asks about it and its
         constituent-alignment scorecard when the message asks about that, from ddp-broker-py. One time budget with
@@ -3120,6 +3159,8 @@ class VoteBotAgent:
             if not name:
                 return ""
             match = await self.legislators.find_by_name(name, jurisdiction)
+            typed_state = None if page_type == "legislator" else self._extract_jurisdiction_from_message(message)
+            match = await self._complete_candidates(name, typed_state, match)
             if " " not in name and not LEGISLATOR_CUES.search(message):
                 # One bare word after "Who is" ("Tell me about Jordan") may be a country, a company, a surname
                 # shared by many: trusted only when it names exactly one person; otherwise nothing is added
@@ -3129,13 +3170,36 @@ class VoteBotAgent:
                 return UNAVAILABLE
             # no people is a name that is nobody (or a typo: api-v3 matches substrings, not misspellings), and the
             # model is told not to supply that person's role, party or district from memory
-            return format_legislators(match, asked=name) or NO_MATCH.format(asked=name)
+            return format_legislators(match, asked=name, typed_state=typed_state or "") or NO_MATCH.format(asked=name)
 
         try:
             return await asyncio.wait_for(lookup(), _enrichment_budget_left())
         except asyncio.TimeoutError:
             logger.warning("Legislator lookup took too long; telling the model it is unavailable")
             return UNAVAILABLE
+
+    async def _complete_candidates(self, name: str, state: str | None, first: PeopleMatch | None) -> PeopleMatch | None:
+        """VOTEBOT-100 (plan step L1): when the first answer was cut short and the voter typed a state, ONE more
+        lookup by name and state, so the model sees every person of that state. Nobody is filtered out: the second
+        answer's people are added in front of the first's. A failed, late or still-cut-short second call leaves the
+        first answer as it was."""
+        if not state or first is None or not first.people or first.complete:
+            return first
+        try:
+            # one second short of the hard stop that wraps the whole lookup, so running out of the deadline here
+            # keeps the first answer instead of ending the lookup as "unavailable"
+            second = await asyncio.wait_for(
+                self.legislators.find_by_name(name, state), max(0.1, _enrichment_budget_left() - 1.0))
+        except TimeoutError:
+            second = None
+        if second is None or not second.people or not second.complete:
+            logger.info("Legislator second lookup skipped", reason="failed_late_or_cut_short")
+            return first
+        seen = {p.person_id for p in second.people}
+        people = second.people + [p for p in first.people if p.person_id not in seen]
+        # the second answer lists the typed state's people, who are part of the first answer's total: the total stays
+        # the first answer's, so the list still says that more people match than are shown
+        return PeopleMatch(people, max(first.total, len(people)))
 
     async def _prefetch_legislator_info(self, message: str) -> str:
         """
