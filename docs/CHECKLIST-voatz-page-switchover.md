@@ -128,7 +128,7 @@ curl -s --resolve votebot.digitaldemocracyproject.org:443:127.0.0.1 'https://vot
 curl -s -o /dev/null -w '%{http_code}\n' --resolve votebot.digitaldemocracyproject.org:443:127.0.0.1 https://votebot.digitaldemocracyproject.org/admin/
 ```
 
-Expect the title `VoteBot - Digital Democracy Project`, a `/_next/` count above 0 (the old page has `./dist/ddp-chat.min.js` and no `/_next/`), and `404` for `/admin/`. The certificate served for the name must be this name's own, not the stage name's.
+Expect the title `VoteBot | Digital Democracy Project`, a `/_next/` count above 0 (the old page has `./dist/ddp-chat.min.js` and no `/_next/`), and `404` for `/admin/`. The certificate served for the name must be this name's own, not the stage name's.
 
 * Way back: remove the Voatz block (revert the template change through the broker release process) and reload nginx. Nothing points at it yet, so no voter is affected.
 
