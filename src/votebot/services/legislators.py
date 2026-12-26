@@ -8,6 +8,7 @@ come from the live bill lookup. api-v3 is reached the same way as every other Op
 Every method returns None when api-v3 cannot answer, so a problem costs the enrichment, never the answer.
 """
 
+import re
 from dataclasses import dataclass, field
 
 import httpx
@@ -19,7 +20,7 @@ from votebot.services.openstates_client import openstates_base_url, openstates_h
 logger = structlog.get_logger()
 
 TIMEOUT_SECONDS = 5.0
-MAX_CANDIDATES = 4  # shown when a name matches several people
+MAX_CANDIDATES = 20  # shown when a name matches several people: the first answer plus the second lookup, so every candidate is shown
 CHAMBERS = {"upper": "Senate", "lower": "House"}
 
 
@@ -37,6 +38,17 @@ class Legislator:
     offices: list[str] = field(default_factory=list)  # "Capitol Office: address; phone"
     links: list[tuple[str, str]] = field(default_factory=list)  # (note, url)
     profile_url: str = ""
+    jurisdiction_code: str = ""  # upper-case code read from the record's jurisdiction id ("OH", "US"); "" if unreadable
+
+
+# The jurisdiction id api-v3 sends ("ocd-jurisdiction/country:us/state:xx/government", ".../district:dc/...", or
+# "ocd-jurisdiction/country:us/government" for the federal one). The code is read from the id, so no state is named here.
+_JURISDICTION_CODE = re.compile(r"/(?:state|district|territory|country):([a-z]{2})(?=/)")
+
+
+def _jurisdiction_code(jurisdiction: dict | None) -> str:
+    codes = _JURISDICTION_CODE.findall(str((jurisdiction or {}).get("id") or ""))
+    return codes[-1].upper() if codes else ""
 
 
 def _person(raw: dict) -> Legislator | None:
@@ -62,6 +74,7 @@ def _person(raw: dict) -> Legislator | None:
         offices=offices,
         links=[(link.get("note") or "", link["url"]) for link in raw.get("links") or [] if isinstance(link, dict) and link.get("url")],
         profile_url=raw.get("openstates_url") or "",
+        jurisdiction_code=_jurisdiction_code(jurisdiction),
     )
 
 
@@ -72,6 +85,11 @@ class PeopleMatch:
 
     people: list[Legislator] = field(default_factory=list)
     total: int = 0
+
+    @property
+    def complete(self) -> bool:
+        """Nobody is missing from `people` (the answer was not cut short by the page size)."""
+        return self.total <= len(self.people)
 
 
 class LegislatorLookupService:
@@ -138,25 +156,26 @@ NO_MATCH = (
 )
 
 
-def format_legislators(match: PeopleMatch | None, asked: str = "") -> str:
+def format_legislators(match: PeopleMatch | None, asked: str = "", typed_state: str = "") -> str:
     """Markdown for the LLM context: one profile, or the candidates when several people match
-    (so the model asks which one instead of guessing). Current members are preferred over former.
-    A match that api-v3 reports as larger than what it returned says so."""
+    (so the model asks which one instead of guessing). A list shows every candidate with its state and whether
+    they are a current or former member, current ones first, and one sentence on what the voter wrote; the model
+    chooses (VOTEBOT-100). A match that api-v3 reports as larger than what it returned says so."""
     if not match or not match.people:
         return ""
-    people = match.people
-    current = [p for p in people if p.current]
-    pool = current or people
-    if len(pool) > 1 or (len(pool) == 1 and match.total > len(people)):
+    people = sorted(match.people, key=lambda x: not x.current)  # current first; the sort is stable
+    if len(people) > 1 or match.total > len(people):
+        wrote = f"the name \"{asked}\"" + (f" and the state {typed_state}" if typed_state else "")
         lines = [f"## Several legislators match \"{asked}\" ({SOURCE})",
-                 "Do not guess which one the user means; ask them."]
-        if match.total > min(len(pool), MAX_CANDIDATES):
+                 f"The voter wrote {wrote}. Choose the person by that; if more than one fits, ask the voter which one."]
+        if match.total > min(len(people), MAX_CANDIDATES):
             lines.append("More people match than are listed, so ask for a fuller name.")
-        for p in pool[:MAX_CANDIDATES]:
+        for p in people[:MAX_CANDIDATES]:
             role = ", ".join(x for x in (p.title, f"District {p.district}" if p.district else "", p.chamber, p.jurisdiction) if x)
-            lines.append(f"- {p.name}" + (f" ({p.party})" if p.party else "") + (f": {role}" if role else ""))
+            status = "current member" if p.current else "former member"
+            lines.append(f"- {p.name}" + (f" ({p.party})" if p.party else "") + f" [{p.jurisdiction_code or 'state unknown'}, {status}]" + (f": {role}" if role else ""))
         return "\n".join(lines)
-    p = pool[0]
+    p = people[0]
     lines = [f"## Legislator Profile ({SOURCE})", f"**{p.name}**" + (f" ({p.party})" if p.party else "")]
     if p.current:
         role = ", ".join(x for x in (p.title, f"District {p.district}" if p.district else "", p.chamber, p.jurisdiction) if x)

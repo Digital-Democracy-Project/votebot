@@ -261,7 +261,7 @@ PINECONE_NAMESPACE=<ddp-sync's PINECONE_NAMESPACE; default is "default">
 DDP_BROKER_API_ROOT=<an address that serves the broker's public GETs and is not rejected as DisallowedHost; see 1.2>
 DDP_OPENSTATES_API_ROOT=http://<the Mac Studio's private address, as ddp-sync reaches it: in the production agent's notes>:8002     # api-v3 through the host address, as ddp-sync reaches it
 DDP_OPENSTATES_BEARER_TOKEN=<...>
-DDP_SITE_BASE_URL=https://dev.digitaldemocracyproject.org     # production host once decided; unset is a safe no-op
+DDP_SITE_BASE_URL=https://digitaldemocracyproject.org     # the production site, apex only (VOTEBOT-124); takes effect when the env is re-rendered and VoteBot restarted on website-switch day
 ALLOWED_ORIGINS=["https://dev.digitaldemocracyproject.org","https://stage.digitaldemocracyproject.org","https://votebot.digitaldemocracyproject.org","https://digitaldemocracyproject.org"]   # JSON array; REPLACES the code default; no Webflow origins; stage added by VOTEBOT-83, Voatz and production site by VOTEBOT-14
 REDIS_URL=redis://votebot-redis:6379/0
 QUERY_LOG_DIR=/app/logs/queries
@@ -629,8 +629,12 @@ organizations from the broker, and the console shows no CORS error. In `docker l
 - **Cutover** (SYNC-92 owns the criteria and the soak): point the new site's `wsUrl` (and any `?ddp_url=` links)
   at `wss://mapapp.digitaldemocracyproject.org/ws/chat`, add the production origin (4.1), purge the widget cache if it
   is proxied. The Webflow site keeps using the old copy meanwhile (its page contexts need the old index). Once Webflow
-  is retired, repointing `votebot.digitaldemocracyproject.org` (proxied, currently at the old server) at this server is
-  an alternative cutover lever, but it needs that name and its certificate on the broker's nginx.
+  is retired, repointing `votebot.digitaldemocracyproject.org` (the Voatz in-app bill page) is a second, separate step:
+  on 2027-01-01 it moves to the new website's `/voatz-chat` page behind the broker host's nginx, as a broker-repo
+  template change released by the broker process, with Ramon doing the Cloudflare record (no proxy) and a rollback of
+  putting the record back. The steps, owners and rollback are in
+  [CHECKLIST-voatz-page-switchover.md](CHECKLIST-voatz-page-switchover.md) (VOTEBOT-54). The `mapapp` name goes away
+  after January 1st; where the chat paths live then is not verified for production (open gap there).
 - **Rehearse first, on the dev site**: switch it to the new copy and back, timing each way, including how long
   ddp-next takes to deploy the change and a tab reload, and test the old copy right before (its chat, its index,
   Slack handoff, the Webflow page). Do not cut over until the way back has been shown to work.
