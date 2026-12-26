@@ -24,7 +24,7 @@ Voters open `https://votebot.digitaldemocracyproject.org/?ddp_url=<a bill's page
 | Before | Now |
 |---|---|
 | The website behind the Voatz page address would be the dev site's host, reached through the old front server | On January 1st the website is the stage site on the production broker host (ddp-next as a container), and **the broker host's own nginx is the front door**. Nobody edits a front server by hand. The Voatz name's server block is a template change in the broker repo (**Broker Upgrades**), released by the broker process and applied by the **prod agent**. |
-| Certificate by `certbot --nginx` after DNS moves, with a warning window | Certificate proved through a Cloudflare DNS entry, so it can be issued **before** DNS moves: no warning window (**prod agent**; extending that method to this name: OPEN, not verified) |
+| Certificate by `certbot --nginx` after DNS moves, with a warning window | Certificate proved through a Cloudflare DNS entry, so it can be issued **before** DNS moves: no warning window (**prod agent**). **DONE 2026-12-25 22:09 UTC** (prod report cf15eaa61): a real certificate for the apex, `www` and the Voatz name, installed (notAfter 2027-03-25); a plain request to the Voatz name shows no certificate warning. |
 | Record A to the front server, grey cloud | Record points at the broker host's public address (from the prod agent), **not proxied** (Ramon's decision: no Cloudflare proxy for the website). Today's setting of this record: **not verified** (Step 0). |
 | `ALLOWED_ORIGINS` needs the Voatz page address (to do) | **DONE.** VoteBot 14f54fdf is live (production d116129, 2026-12-21) with exactly four origins: dev, stage, `https://votebot.digitaldemocracyproject.org` and `https://digitaldemocracyproject.org` (VOTEBOT-14). |
 | `DDP_SITE_BASE_URL` not mentioned | VOTEBOT-124 (#141, merged) sets it to `https://digitaldemocracyproject.org` in `infrastructure/docker/prod.env.defaults`. **It reaches production only at the day-of render and restart** (runbook 3.3 and 3.5); a request for it is with the VoteBot notes (64a37e6). Until then the running container still has the old value. |
@@ -39,10 +39,10 @@ Voters open `https://votebot.digitaldemocracyproject.org/?ddp_url=<a bill's page
 | 0 | Write down today's Cloudflare setting of the record (type, value, cloud, TTL, SSL mode) | Ramon | OPEN |
 | 1 | Test in the real Voatz app, iPhone and Android | Ramon (needs a Voatz test poll) | OPEN, can run now |
 | 2 | Allowed addresses on production VoteBot | VoteBot, prod agent | DONE (14f54fdf live 2026-12-21); `DDP_SITE_BASE_URL` render and restart: OPEN, prod agent, on the day |
-| 3a | The server block for the Voatz name in the broker's nginx template | Broker Upgrades (broker repo, released by the broker process) | OPEN |
-| 3b | Apply the release; certificate for the name issued ahead of DNS | prod agent | OPEN |
+| 3a | The server block for the Voatz name in the broker's nginx template | Broker Upgrades (broker repo, released by the broker process) | DONE: BROKER-972 (ddp-broker-py #1258), live since 2026-12-25 22:05 UTC (prod report a1a8a3987, release 23 part A) |
+| 3b | Apply the release; certificate for the name issued ahead of DNS | prod agent | DONE 2026-12-25: release applied (a1a8a3987); real certificate for the apex, `www` and the Voatz name issued and installed 22:09 UTC, notAfter 2027-03-25 (prod report cf15eaa61) |
 | 3c | `VOTEBOT_WS_URL` (the chat server) read by name; same setting as the main website | prod agent | DECIDED 2026-12-25 (option 1); check by name only: OPEN |
-| 3d | Read-only check from outside that the block answers | prod agent | OPEN |
+| 3d | Read-only check from outside that the block answers | prod agent | PARTLY DONE: report a1a8a3987 read 200 on `/` (VoteBot page title) and 404 on `/api/status/`, `/admin/`, `/accounts/login/`; a fresh read-back just before January 1st: OPEN, prod agent |
 | 4 | Lower the record's TTL, December 31st 14:00 UTC | Ramon | OPEN |
 | 5 | Move the record, about 16:00 UTC January 1st, only after the main site is up and checked | Ramon; prod agent on standby | OPEN |
 | 6 | The way back | Ramon | ready, never used |
@@ -116,7 +116,7 @@ OPEN (prod agent, on the day): `DDP_SITE_BASE_URL=https://digitaldemocracyprojec
 
 If INFRA-17 adds this name to the main address's public block instead, no separate block is needed.
 
-**3b. Prod agent: apply and certificate.** Apply the released template; the certificate for the name is issued through the Cloudflare DNS method, ahead of DNS. Extending that method to this name is **not verified**.
+**3b. Prod agent: apply and certificate.** Apply the released template; the certificate for the name is issued through the Cloudflare DNS method, ahead of DNS. **Done 2026-12-25 (prod report cf15eaa61):** the method was extended to this name as an extra name on the main-name certificate (apex, `www` and the Voatz name; notAfter 2027-03-25).
 
 **3c. `VOTEBOT_WS_URL` (the chat server): DECIDED 2026-12-25, option 1.** The Voatz page uses the same chat server as the main website, the one setting `VOTEBOT_WS_URL`; on January 1st that is still the `mapapp` name, and it moves with the main website to the website's own host later (PLAN-cicd section 8, INFRA-29), both pages together. Nothing to build. The prod agent only checks that the setting exists, by name (never print values), and that the chat server answers (the `cutover_check.py` line in Step 2); the page reads it on each request, and the `ddp_url` resolve calls use the same server. **This does not block Step 5**, nor the main switch-over at 09:00 UTC.
 
@@ -166,12 +166,12 @@ Close VOTEBOT-54 with the step 1 and step 5 results (the step 5 app test is the 
 ## Open items (not verified)
 
 * Today's Cloudflare record for the Voatz name (value, cloud, TTL, SSL mode) and whether it is proxied.
-* The live nginx config on the broker host; the broker host's public address; whether the DNS-method certificate can cover this name.
+* The broker host's public address (the prod agent gives it to Ramon; not written in any repo).
 * `VOTEBOT_WS_URL` in production (the chat server) and that the website's host serves the chat paths when both pages move together (PLAN-cicd section 8, INFRA-29; not verified for production). Option 1 is decided; this value is not read.
 * Whether the old server's page still runs.
 * Whether Voatz accepts a test-poll link to the dev host, and any restriction in its in-app browser.
 * The exact quiet hour for the main switch-over (INFRA-17 runbook).
-* No step of this checklist has been run on the broker host, in Cloudflare or in the Voatz app.
+* Steps 3a and 3b are done on the broker host (prod reports a1a8a3987 and cf15eaa61, 2026-12-25); no step has been run in Cloudflare or in the Voatz app.
 
 ## Evidence for the facts above
 
