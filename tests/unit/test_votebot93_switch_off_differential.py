@@ -55,7 +55,8 @@ async def _record_llm(sample: dict) -> dict:
     llm = LLMService(Settings(openai_api_key="x", _env_file=None))
     llm.client = FakeClient(scripts=[[text("Hel"), text("lo"), completed()]])
     kwargs = dict(sample)
-    chunks = [vars(c) async for c in llm.stream(**kwargs)]
+    # `usage` (VOTEBOT-125) is a new field on the done chunk; the golden was recorded before it, and what it compares is unchanged
+    chunks = [{k: v for k, v in vars(c).items() if k != "usage"} async for c in llm.stream(**kwargs)]
     return {"calls": _jsonable(llm.client.calls), "chunks": _jsonable(chunks)}
 
 

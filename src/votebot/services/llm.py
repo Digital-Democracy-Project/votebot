@@ -106,6 +106,8 @@ class StreamChunk:
     text: str
     done: bool = False
     web_search_used: bool = False
+    # The token usage of the whole answer, on the done chunk only (VOTEBOT-125); not part of equality
+    usage: "_AnswerUsage | None" = field(default=None, compare=False)
 
 
 class PickError(Exception):
@@ -699,7 +701,7 @@ class LLMService:
         usage.add(reported)
         usage.log()
         if finished:
-            yield StreamChunk(text="", done=True)
+            yield StreamChunk(text="", done=True, usage=usage)
 
     @staticmethod
     def _responses_input(messages: list[dict], system_prompt: str | None) -> tuple[str, str]:
@@ -794,7 +796,7 @@ class LLMService:
                 logger.error("Streaming with the get_bill tool failed", error_type=type(e).__name__, emitted=emitted)
                 if emitted:
                     usage.log()
-                    yield StreamChunk(text="", done=True, web_search_used=web_search_used)
+                    yield StreamChunk(text="", done=True, web_search_used=web_search_used, usage=usage)
                     return
                 async for chunk in self.stream(
                     messages=messages, system_prompt=system_prompt, max_tokens=max_tokens,
@@ -805,7 +807,7 @@ class LLMService:
 
             if not function_calls or round_no >= MAX_TOOL_ROUNDS or not previous_response_id:
                 usage.log()
-                yield StreamChunk(text="", done=True, web_search_used=web_search_used)
+                yield StreamChunk(text="", done=True, web_search_used=web_search_used, usage=usage)
                 return
 
             pending_outputs = []
@@ -831,7 +833,7 @@ class LLMService:
                 return
 
         usage.log()
-        yield StreamChunk(text="", done=True, web_search_used=web_search_used)
+        yield StreamChunk(text="", done=True, web_search_used=web_search_used, usage=usage)
 
     async def _stream_with_responses_api(
         self,
@@ -883,7 +885,7 @@ class LLMService:
                         elif event.type == "response.completed":
                             usage.add(getattr(event.response, "usage", None))
                             usage.log()
-                            yield StreamChunk(text="", done=True, web_search_used=_web_search_used)
+                            yield StreamChunk(text="", done=True, web_search_used=_web_search_used, usage=usage)
                             return
 
         except Exception as e:
@@ -911,7 +913,7 @@ class LLMService:
                     if delta.content:
                         yield StreamChunk(text=delta.content, done=False)
                     if chunk.choices[0].finish_reason:
-                        yield StreamChunk(text="", done=True)
+                        yield StreamChunk(text="", done=True, usage=fallback_usage)
                         break
 
     async def pick_one(self, instructions: str, user_input: str, choices: list[str]) -> str:
