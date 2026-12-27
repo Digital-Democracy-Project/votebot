@@ -16,6 +16,10 @@
 # VOTEBOT_SECRET_ID=votebot/credentials (same key names), and API_SOURCE_SECRET_ID=ddp-sync/credentials
 # to keep reading the api-v3 key from the shared one (API_SOURCE_SECRET_ID= empty reads
 # ddp_openstates_api_key from VoteBot's secret instead).
+# Optional pair (VOTEBOT-125, the usage-summary route): usage_summary_token (-> USAGE_SUMMARY_TOKEN) and usage_summary_salt
+# (-> USAGE_SUMMARY_SALT), read from the VoteBot secret. Written ONLY when BOTH are present and non-empty. Both absent: neither is
+# written, silently (the route stays off). Exactly one present: neither is written and a warning names the missing key (never a
+# value), so a half-done setup fails closed. A person with write access to Secrets Manager creates them; this host role only reads.
 # Other keys in a secret are ignored: only the names mapped below are ever written.
 #
 # THE FILE IS REWRITTEN IN FULL on every run: a hand edit of .env is lost. Anything that is not a secret
@@ -132,6 +136,21 @@ for source, key, env_name in REQUIRED:
 
 if missing:
     sys.exit("[render-env] missing or empty, nothing written: " + ", ".join(missing))
+
+# Optional pair: both or neither (VOTEBOT-125). The route needs both, so one alone is never written.
+OPTIONAL_PAIR = [("usage_summary_token", "USAGE_SUMMARY_TOKEN"), ("usage_summary_salt", "USAGE_SUMMARY_SALT")]
+present = [(key, env_name) for key, env_name in OPTIONAL_PAIR if votebot.get(key) not in (None, "")]
+if len(present) == len(OPTIONAL_PAIR):
+    for key, env_name in OPTIONAL_PAIR:
+        value = str(votebot[key])
+        if not SAFE_VALUE.fullmatch(value):
+            sys.exit(f"[render-env] refusing: the value for {env_name} has a character outside A-Z a-z 0-9 . _ ~ + / = : @ -")
+        secret_lines.append(f"{env_name}={value}\n")
+        written.append(env_name)
+elif present:
+    absent = [key for key, _ in OPTIONAL_PAIR if key not in [k for k, _ in present]]
+    print(f"[render-env] WARNING: usage summary not configured: secret key {absent[0]} is missing or empty, so neither "
+          "usage_summary_token nor usage_summary_salt was written (the route stays off)")
 
 with open(defaults_file) as f:
     defaults = f.read()
