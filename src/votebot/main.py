@@ -21,6 +21,7 @@ from votebot.api.routes import (
     content_router,
     features_router,
     health_router,
+    usage_summary_router,
     websocket_router,
 )
 from votebot.api.schemas.common import ErrorResponse
@@ -178,6 +179,7 @@ def create_app() -> FastAPI:
     app.include_router(content_router, prefix=settings.api_prefix)
     app.include_router(features_router, prefix=settings.api_prefix)
     app.include_router(cache_admin_router, prefix=settings.api_prefix)
+    app.include_router(usage_summary_router, prefix=settings.api_prefix)
     app.include_router(websocket_router)  # WebSocket at root level
 
     # Global exception handlers

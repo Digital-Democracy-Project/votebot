@@ -43,6 +43,11 @@ class RedisStore:
     def is_available(self) -> bool:
         return self._client is not None
 
+    @property
+    def client(self):
+        """The connected redis client, or None (for callers that need pipelines, e.g. the usage counters)."""
+        return self._client
+
     async def connect(self):
         """Connect to Redis. Called from main.py lifespan startup."""
         try:
