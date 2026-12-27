@@ -1,0 +1,3 @@
+# GO RECORD (Ramon's own answer, /go pop-up in this session, 12-27 18:42:33 UTC)
+**Stage V, VoteBot `f10b26c1ac81581805bb1a9c62687785a026b12c` (INFRA-29), pop-up answer: "Approve f10b26c1 now (Recommended)"**: change the one VoteBot setting so its broker reads go through the private door, then restart VoteBot; only after the gates of `3a2f98c` (read by me; (a) to (d) read true in `2565800`), with 0 chats in the last 10 minutes and a quiet hour. Not approved: the usage route ON, the Jan 1 links setting, any other pin. No automatic rollback. Voatz polls and email unchanged (on).
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
