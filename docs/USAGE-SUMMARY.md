@@ -40,3 +40,22 @@ fire-and-forget: a Redis error is swallowed with one warning every 5 minutes and
 
 Streamed token counts come from the provider's own usage report (VOTEBOT-119's `answer_usage` tally, now carried on the final
 stream chunk); the request is unchanged.
+
+## Turning it on (production)
+
+Production's `.env` is written only by `infrastructure/render-env.sh`, in full on every run, so a hand edit is lost.
+
+1. **Create two keys in the VoteBot secret** (the one `render-env.sh` reads): `usage_summary_token` (what the monitor sends as
+   the bearer token) and `usage_summary_salt` (key of the visitor hash). A person with write access to Secrets Manager does
+   this, never an agent and never through a note. The host role only reads, so it cannot. Use only letters, digits and
+   `. _ ~ + / = : @ -`.
+2. **The switch** is `USAGE_SUMMARY_ENABLED=true` in `infrastructure/docker/prod.env.defaults`. It does nothing alone: the
+   script writes `USAGE_SUMMARY_TOKEN` and `USAGE_SUMMARY_SALT` only when BOTH keys are present and non-empty (neither or one
+   alone: neither is written, and for one alone a warning names the missing key, never a value), and the code answers 404
+   unless the switch, the token and the salt are all set (`usage_summary_active`).
+3. Run `render-env.sh --check` (it lists the two names only if it would write them), then the script, then recreate the
+   container (a restart ends open chats).
+4. **Checks:** with the secret keys not yet created the route answers 404 (the switch alone does nothing); once both exist,
+   a request with no or a wrong token gets 401 and the right token gets the aggregates. A 404 after the steps above means the
+   pair was not both written: read the script's warning.
+5. **Rollback:** remove the two secret keys, or set `USAGE_SUMMARY_ENABLED=false` in the defaults, render, recreate.
