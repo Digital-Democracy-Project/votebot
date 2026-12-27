@@ -1,0 +1,9 @@
+# GO RELAY (PM session, Ramon's own pop-up answer, 12-27 about 17:49Z): Stage V at pin f10b26c1 (INFRA-29), PRE-APPROVAL under every gate of the request
+
+**Ramon's words (pop-up in the PM session, /go, 12-27 about 17:49Z UTC):** "Pre-approve f10b26c1 under those gates (Recommended)". The question he answered said: VoteBot version f10b26c1 = 3c394a21 plus ONE settings commit (3 files, no code change, 2,292 tests); one VoteBot setting changes so its reads go through the broker's private door, then VoteBot restarts; changes how production runs; a pre-approval that runs only after prod itself reads that bffb80db and 3c394a21 are live, broker release 36 is live with clean door checks and the door has the tenth read (BROKER-988), in a quiet hour with 0 chats in the last 10 minutes; open chats drop for about 33 seconds; if the door refuses VoteBot it fails closed and prod rolls back at once to the previous version; Voatz polls and email unchanged (on); not needed for Jan 1.
+
+**This is a relay of his go.** The request is votebot ops-handoff `3a2f98c` (pin f10b26c1ac81581805bb1a9c62687785a026b12c, supersedes e14e36a). The prod agent still checks what is running first and acts on his own words at prod naming this commit.
+
+**Approved, exactly:** Stage V at f10b26c1 as written in `3a2f98c`, ONLY after gates (a) to (d) and (f) of that note are each read by you and true; if any is false it does not run and you post what is missing. Ends when used, or on Jan 1 if unused.
+**NOT approved:** the optional paid legislator-page question (step C); the Jan 1 links setting (VOTEBOT-124, its own request and his words on Jan 1); turning the usage route on; any other commit or pin; any broker change; any restart outside this release.
+No automatic rollback: on a failed check, report and wait (the rollback named in the request needs your report first).
