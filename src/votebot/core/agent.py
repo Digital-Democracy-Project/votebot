@@ -5,7 +5,7 @@ import contextvars
 import re
 import time
 from dataclasses import dataclass, field
-from typing import AsyncIterator
+from typing import Any, AsyncIterator
 
 import structlog
 
@@ -56,6 +56,7 @@ from votebot.services.legislators import (
 )
 from votebot.services.llm import BillVotesToolResult, LLMService, WebSearchCitation
 from votebot.services.openstates_client import openstates_base_url, openstates_headers
+from votebot.services.usage_summary import schedule_record as schedule_usage_record
 from votebot.services.web_search import WebSearchService, WebSearchResult
 from votebot.services.webflow_lookup import (
     WebflowLookupService,
@@ -612,12 +613,30 @@ class VoteBotAgent:
         cache_hit: bool | None = None,
         cache_hit_metadata: dict | None = None,
         timings: PhaseTimings | None = None,
+        token_usage: Any = None,
+        token_usage_expected: bool = False,
     ) -> None:
         """Fire-and-forget log of a completed query to JSONL.
 
         Wrapped in try/except so logging failures (including missing
         aiofiles dependency) never affect user-facing responses.
         """
+        # The usage counters (VOTEBOT-125): a no-op unless the feature is on. `token_usage` is the streamed answer's
+        # usage (VOTEBOT-119's tally); `token_usage_expected` says a model call was streamed, so no usage = unavailable.
+        try:
+            reported = bool(token_usage is not None and token_usage.reported)
+            schedule_usage_record(
+                visitor_id=visitor_id,
+                error=error,
+                error_type=error_type,
+                first_token_ms=timings.get_mark("first_token") if timings else None,
+                tokens_in=token_usage.input_tokens if reported else 0,
+                tokens_out=token_usage.output_tokens if reported else 0,
+                tokens_unavailable=token_usage_expected and not reported,
+                tokens_unsplit=0 if token_usage_expected else max(0, int(result.tokens_used or 0)),
+            )
+        except Exception:
+            logger.warning("Usage counting failed", exc_info=True)
         try:
             from votebot.services.query_logger import get_query_logger
 
@@ -1475,6 +1494,8 @@ class VoteBotAgent:
                     button_type=effective_button,
                     cache_hit=False if effective_button else None,
                     timings=timings,
+                    token_usage=getattr(chunk, "usage", None),
+                    token_usage_expected=True,
                 )
                 logger.info(
                     "Streaming timings",

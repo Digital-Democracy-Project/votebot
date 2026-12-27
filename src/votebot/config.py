@@ -95,6 +95,12 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     redis_ttl_seconds: int = 3600
 
+    # Usage summary for monitoring (VOTEBOT-125, docs/USAGE-SUMMARY.md). Off by default; the route answers 404 unless the
+    # switch is on AND the token AND the salt are both set. Aggregates only, no personal data.
+    usage_summary_enabled: bool = False
+    usage_summary_token: SecretStr = Field(default=SecretStr(""))
+    usage_summary_salt: SecretStr = Field(default=SecretStr(""))
+
     # Database (PostgreSQL)
     database_url: SecretStr = Field(default=SecretStr(""))
 
