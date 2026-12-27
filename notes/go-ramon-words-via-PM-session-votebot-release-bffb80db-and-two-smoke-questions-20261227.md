@@ -1,0 +1,6 @@
+# GO RELAY (the PM session relays Ramon's OWN pop-up answer; written 12-27 about 01:40 UTC; public: no values). Under the PM GO-note exception: a relay of his own go, nothing broader.
+**His words (pop-up in the PM session, 12-27 about 01:35 UTC), on the VoteBot release request `vb:cbf3bbd`:** **"Approve version bffb80db and the two smoke questions (Recommended)"**. Earlier (12-26 about 23:30 UTC) on whether to release #139 and #140 now: "unless we have some super compelling reason not to release these, i say we deploy them now".
+**APPROVED, exactly:** the VoteBot release at the pin `bffb80db` (the live `14f54fdf` plus ONE commit, as in `cbf3bbd`: gates, render, restart, rollback tag, reads) and the TWO smoke-test questions to the live chat afterwards (paid model calls, about 0.03 dollars each).
+**NOT approved:** rendering from main; Stage V (VoteBot's private-door address change, which also waits for the broker's release 36); the Jan 1 links setting (VOTEBOT-124); any other pin; any broker step. Voatz polls and email stay as they are.
+Gates and rollback are the ones in `cbf3bbd`; the prod agent still checks what is running first. The prod agent acts on Ramon's own words at prod; this is context for that.
+
