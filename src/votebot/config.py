@@ -169,6 +169,9 @@ class Settings(BaseSettings):
     slack_bot_token: SecretStr = Field(default=SecretStr(""))
     slack_app_token: SecretStr = Field(default=SecretStr(""))
     slack_support_channel: str = "#votebot-support"
+    # A handoff no agent has answered after this many seconds ends by itself and the visitor goes back to the bot (VOTEBOT-127).
+    # env: HANDOFF_UNANSWERED_TIMEOUT_SECONDS
+    handoff_unanswered_timeout_seconds: int = 300
 
     @field_validator("pinecone_index_name", "canonical_pinecone_index_name", mode="before")
     @classmethod
