@@ -102,11 +102,13 @@ if SYSTEM_PROMPT_BASE.count(LEGACY_LINK_EXAMPLES) != 1:  # build_system_prompt s
 LIVE_STATES_MARKER = "<<LIVE_STATES>>"
 if SYSTEM_PROMPT_BASE.count(LIVE_STATES_MARKER) != 1:
     raise RuntimeError("LIVE_STATES_MARKER must appear exactly once in SYSTEM_PROMPT_BASE")
+# The support address the prompt sends people to; the unanswered-handoff message (websocket.py) names the same one
+SUPPORT_EMAIL = "support@digitaldemocracyproject.org"
 # Said when the broker's list is not available: no state is named as covered or not covered, and nothing typed in the code stands in for it.
 LIVE_STATES_UNKNOWN = (
     "DDP runs statewide legislative voting in some states, and the list changes as states are added. You do not have the "
     "current list, so do not say that any particular state is or is not covered; point people to "
-    "https://digitaldemocracyproject.org or support@digitaldemocracyproject.org for the states that are open now"
+    f"https://digitaldemocracyproject.org or {SUPPORT_EMAIL} for the states that are open now"
 )
 
 
