@@ -354,3 +354,28 @@ class TestHumanOfferNeedsSlack:
     def test_no_offer_is_stored_for_confirmation_when_slack_is_off(self, client):
         self._end(client, "can I talk to a person please")
         assert not ws.sessions["s1"].get("pending_handoff_message")
+
+    @pytest.mark.parametrize("text", ASKS)
+    def test_slack_that_failed_to_start_offers_no_human_and_chat_works(self, client, monkeypatch, text):
+        """VOTEBOT-130: Slack is set up but its start raises: the chat still connects and answers, with no human offer."""
+
+        async def start(**_):
+            raise RuntimeError("invalid_auth")
+
+        monkeypatch.setattr(ws, "get_slack_service", lambda: SimpleNamespace(is_configured=True, start=start))
+        payload = self._end(client, text)
+        assert payload["requires_human"] is False
+
+    @pytest.mark.parametrize("text", ASKS)
+    def test_slack_that_cannot_be_built_is_not_asked_again_by_a_human_request(self, client, monkeypatch, text):
+        """VOTEBOT-130 (pm-review): construction raises at connect; the later human request must not build it again."""
+        builds = []
+
+        def boom():
+            builds.append(1)
+            raise ValueError("cannot build the Slack service")
+
+        monkeypatch.setattr(ws, "get_slack_service", boom)
+        payload = self._end(client, text)
+        assert payload["requires_human"] is False
+        assert len(builds) == 1  # the connect attempt only

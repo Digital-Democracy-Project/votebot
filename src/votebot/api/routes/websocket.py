@@ -32,6 +32,9 @@ HANDOFF_UNANSWERED_MESSAGE = (
     f"You can also email {SUPPORT_EMAIL}."
 )
 
+# After Slack fails to start, how long before the next connection tries again (VOTEBOT-130): a down Slack is not retried on every connection
+SLACK_START_RETRY_SECONDS = 60
+
 
 async def _wait(seconds: float):
     """The handoff timer's sleep, apart so tests can run it without real time."""
@@ -56,22 +59,44 @@ class ConnectionManager:
         self.active_connections: Dict[str, WebSocket] = {}
         self._slack_service: Optional[SlackService] = None
         self._slack_started = False
+        # time.monotonic() of the last failed Slack start; None when Slack has not failed (or started fine since)
+        self._slack_failed_at: float | None = None
         # session_id -> the task that ends that session's handoff if no agent answers (held so it can be cancelled)
         self._handoff_timers: dict[str, asyncio.Task] = {}
 
+    @property
+    def slack_failed(self) -> bool:
+        """True while the last attempt to start Slack failed: no handoff can start, so none is offered."""
+        return self._slack_failed_at is not None
+
     async def _ensure_slack_started(self):
-        """Ensure Slack service is started (once)."""
+        """Ensure Slack service is started (once). A failure never reaches the chat: it is logged and retried after a pause."""
         if self._slack_started:
             return
 
-        self._slack_service = get_slack_service()
-        if self._slack_service.is_configured:
-            await self._slack_service.start(
-                on_agent_message=self._handle_agent_message,
-                on_handoff_resolved=self._handle_handoff_resolved,
-            )
-            self._slack_started = True
-            logger.info("Slack service started for handoff support")
+        backing_off = (
+            self._slack_failed_at is not None
+            and time.monotonic() - self._slack_failed_at < SLACK_START_RETRY_SECONDS
+        )
+        if not backing_off:
+            try:
+                self._slack_service = get_slack_service()
+                if self._slack_service.is_configured:
+                    await self._slack_service.start(
+                        on_agent_message=self._handle_agent_message,
+                        on_handoff_resolved=self._handle_handoff_resolved,
+                    )
+                    self._slack_started = True
+                    self._slack_failed_at = None
+                    logger.info("Slack service started for handoff support")
+            except Exception as exc:
+                # The type only: an exception's text can carry a token or a URL
+                self._slack_failed_at = time.monotonic()
+                logger.error(
+                    "Slack failed to start; chat continues without human handoff",
+                    error_type=type(exc).__name__,
+                    retry_after_seconds=SLACK_START_RETRY_SECONDS,
+                )
 
         # Start Redis pub/sub subscriber for cross-worker agent event delivery
         redis_store = get_redis_store()
@@ -196,7 +221,7 @@ class ConnectionManager:
             message: User's latest message
             page_context: Current page context
         """
-        if not self._slack_service or not self._slack_service.is_configured:
+        if self.slack_failed or not self._slack_service or not self._slack_service.is_configured:
             logger.warning("Slack not configured, cannot initiate handoff")
             return
 
@@ -1079,7 +1104,7 @@ async def handle_user_message(
 
                 # Check for human handoff triggers (a fixed which-session question is not an answer to score)
                 # ...and the offer is made only where a handoff can start: with no Slack setup the button would do nothing (VOTEBOT-126)
-                requires_human = check_human_handoff(message, full_response, confidence) and get_slack_service().is_configured
+                requires_human = check_human_handoff(message, full_response, confidence) and not manager.slack_failed and get_slack_service().is_configured
                 if chunk.pending_choice is not None:
                     confidence, requires_human = CACHED_ANSWER_CONFIDENCE, False
                     manager.update_session(
