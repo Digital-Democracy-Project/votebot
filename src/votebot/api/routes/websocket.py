@@ -13,6 +13,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query
 from votebot.api.schemas.chat import PageContext
 from votebot.config import get_settings
 from votebot.core.agent import CACHED_ANSWER_CONFIDENCE, VoteBotAgent
+from votebot.core.prompts import SUPPORT_EMAIL
 from votebot.utils.bill_choice import ECHO_CHARS, BillCandidate, VoterChoice, clean, list_turn, read_reply_model, same_bill
 from votebot.utils.bill_numbers import find_bill_reference
 from votebot.services.redis_store import get_redis_store
@@ -24,6 +25,18 @@ router = APIRouter()
 
 # What the widget shows when a service VoteBot depends on is refusing or down (`service_unavailable`, VOTEBOT-79).
 SERVICE_UNAVAILABLE_MESSAGE = "VoteBot can't answer right now. Please try again in a little while."
+
+# What the visitor reads when a handoff nobody answered ends (VOTEBOT-127): sent after the `agent_left` frame, as a bot message
+HANDOFF_UNANSWERED_MESSAGE = (
+    "Nobody from our team is available right now. You're chatting with VoteBot again. "
+    f"You can also email {SUPPORT_EMAIL}."
+)
+
+
+async def _wait(seconds: float):
+    """The handoff timer's sleep, apart so tests can run it without real time."""
+    await asyncio.sleep(seconds)
+
 
 # Conversation boundary: inactivity timeout in seconds
 _CONVERSATION_INACTIVITY_TIMEOUT = 600  # 10 minutes
@@ -43,6 +56,8 @@ class ConnectionManager:
         self.active_connections: Dict[str, WebSocket] = {}
         self._slack_service: Optional[SlackService] = None
         self._slack_started = False
+        # session_id -> the task that ends that session's handoff if no agent answers (held so it can be cancelled)
+        self._handoff_timers: dict[str, asyncio.Task] = {}
 
     async def _ensure_slack_started(self):
         """Ensure Slack service is started (once)."""
@@ -122,6 +137,7 @@ class ConnectionManager:
             logger.info("WebSocket closed after a newer connection took over its session", session_id=session_id)
             return False
         del self.active_connections[session_id]
+        self._cancel_handoff_timer(session_id)  # the timer lives with the socket; a return is covered by the lazy check
         logger.info("WebSocket disconnected", session_id=session_id)
         return True
 
@@ -208,7 +224,10 @@ class ConnectionManager:
                 session_id,
                 handoff_active=True,
                 slack_thread_ts=thread_ts,
+                handoff_started_at=time.time(),
+                agent_joined_sent=False,
             )
+            self._start_handoff_timer(session_id)
 
             # Map thread to session for routing (local + Redis)
             thread_to_session[thread_ts] = session_id
@@ -219,6 +238,60 @@ class ConnectionManager:
                 session_id=session_id,
                 thread_ts=thread_ts,
             )
+
+    def _start_handoff_timer(self, session_id: str):
+        """On this worker (the one holding the visitor's socket), end the handoff if no agent has answered in time."""
+        self._cancel_handoff_timer(session_id)
+        self._handoff_timers[session_id] = asyncio.create_task(self._end_handoff_when_due(session_id))
+
+    def _cancel_handoff_timer(self, session_id: str):
+        task = self._handoff_timers.pop(session_id, None)
+        if task and task is not asyncio.current_task():
+            task.cancel()
+
+    async def _end_handoff_when_due(self, session_id: str):
+        await _wait(get_settings().handoff_unanswered_timeout_seconds)
+        self._handoff_timers.pop(session_id, None)
+        try:
+            await self.end_handoff_if_unanswered(session_id)
+        except Exception:
+            logger.exception("Could not finish ending an unanswered handoff", session_id=session_id)
+        finally:
+            await self.save_session(session_id)  # the ended state is in the session before any notification can fail
+
+    def _handoff_unanswered(self, session: dict | None) -> bool:
+        """An active handoff no agent has replied to, started longer ago than the timeout."""
+        if not session or not session.get("handoff_active") or session.get("agent_joined_sent"):
+            return False
+        started = session.get("handoff_started_at")
+        return bool(started) and time.time() - started >= get_settings().handoff_unanswered_timeout_seconds
+
+    async def end_handoff_if_unanswered(self, session_id: str) -> bool:
+        """End a handoff nobody answered in time (VOTEBOT-127): the session goes back to the bot, the visitor is told
+        (`agent_left`, which both widgets use to free the input, then a plain bot message) and the Slack thread gets one
+        line. Called by the timer, and on the visitor's next message in case the timer ran on another worker. Returns
+        whether it ended one. A reply (`agent_joined_sent`) or a checkmark (`handoff_active` false) means nothing to end."""
+        session = self.get_session(session_id)
+        if not self._handoff_unanswered(session):
+            return False
+        thread_ts = session.get("slack_thread_ts")
+        self._cancel_handoff_timer(session_id)
+        self.update_session(session_id, handoff_active=False, handoff_started_at=None, agent_joined_sent=False)
+        if thread_ts:
+            thread_to_session.pop(thread_ts, None)
+            await get_redis_store().remove_thread_mapping(thread_ts)
+        self.add_message(session_id, "assistant", HANDOFF_UNANSWERED_MESSAGE)
+        await self.send_json(session_id, {"type": "agent_left", "payload": {}})
+        await self.send_json(session_id, {"type": "stream_start"})
+        await self.send_json(session_id, {"type": "stream_chunk", "payload": {"text": HANDOFF_UNANSWERED_MESSAGE}})
+        await self.send_json(session_id, {
+            "type": "stream_end",
+            "payload": {"citations": [], "confidence": 1.0, "requires_human": False, "bill_votes_tool_used": False},
+        })
+        if thread_ts and self._slack_service:
+            await self._slack_service.send_handoff_unanswered_message(thread_ts)
+        logger.info("Unanswered handoff ended", session_id=session_id)
+        return True
 
     async def relay_to_slack(self, session_id: str, message: str):
         """Relay user message to Slack thread during handoff."""
@@ -270,6 +343,8 @@ class ConnectionManager:
         """Deliver an agent message to the user via WebSocket (local worker)."""
         # Store message in session
         self.add_message(session_id, "agent", message)
+
+        self._cancel_handoff_timer(session_id)  # an agent has answered: nothing left to time out
 
         # Send agent_joined on first message if not already sent
         session = self.get_session(session_id)
@@ -334,9 +409,11 @@ class ConnectionManager:
 
     async def _deliver_handoff_resolved(self, session_id: str, thread_ts: str):
         """Deliver handoff resolved event to user via WebSocket (local worker)."""
+        self._cancel_handoff_timer(session_id)
         self.update_session(
             session_id,
             handoff_active=False,
+            handoff_started_at=None,
             agent_joined_sent=False,
         )
         await self.send_json(session_id, {
@@ -871,7 +948,9 @@ async def handle_user_message(
 
     # Check if handoff is active - relay to Slack instead of bot
     session = manager.get_session(session_id)
-    if session and session.get("handoff_active"):
+    # (If nobody answered in time, and the timer ran on another worker or not at all, this ends the handoff instead and
+    # the bot answers the message: VOTEBOT-127)
+    if session and session.get("handoff_active") and not await manager.end_handoff_if_unanswered(session_id):
         await manager.relay_to_slack(session_id, message)
         logger.info(
             "Message relayed to agent",

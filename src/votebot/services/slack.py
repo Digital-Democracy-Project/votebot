@@ -467,6 +467,27 @@ class SlackService:
             logger.error("Failed to send resolved message", error=str(e))
             return False
 
+    async def send_handoff_unanswered_message(self, thread_ts: str) -> bool:
+        """Say in the thread that nobody answered in time, so the visitor was sent back to VoteBot (VOTEBOT-127)."""
+        if not self._web_client:
+            return False
+
+        channel_id = await self._get_support_channel_id()
+        if not channel_id:
+            return False
+
+        try:
+            await self._web_client.chat_postMessage(
+                channel=channel_id,
+                thread_ts=thread_ts,
+                text=":hourglass: *No agent replied in time* - the visitor was told nobody was available and is back with VoteBot. Handoff closed.",
+            )
+            return True
+
+        except Exception as e:
+            logger.error("Failed to send unanswered message", error=str(e))
+            return False
+
 
 # Singleton instance
 _slack_service: Optional[SlackService] = None

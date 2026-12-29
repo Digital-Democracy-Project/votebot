@@ -111,6 +111,7 @@ docker-compose -f infrastructure/docker/docker-compose.yml up
 | `SLACK_BOT_TOKEN` | Slack Bot Token (xoxb-...) | For handoff |
 | `SLACK_APP_TOKEN` | Slack App Token (xapp-...) | For handoff |
 | `SLACK_SUPPORT_CHANNEL` | Slack channel for support | For handoff |
+| `HANDOFF_UNANSWERED_TIMEOUT_SECONDS` | Seconds before an unanswered handoff ends (default 300) | No |
 | `QUERY_LOG_ENABLED` | Enable production query logging (default: true) | No |
 | `QUERY_LOG_DIR` | Directory for JSONL query logs (default: logs/queries) | No |
 | `SCHEDULER_ENABLED` | *Deprecated* — sync scheduling has moved to [DDP-Sync](https://github.com/Digital-Democracy-Project/ddp-sync) | No |
@@ -366,6 +367,7 @@ VoteBot supports seamless handoff to human agents via Slack when users request h
 6. Agent messages are published via Redis pub/sub (`votebot:agent_events` channel) for cross-worker delivery
 7. The worker that owns the user's WebSocket receives the event and delivers it
 8. Agent reacts with ✅ to resolve and return to VoteBot
+9. If no agent replies within `HANDOFF_UNANSWERED_TIMEOUT_SECONDS` (default 300, five minutes), the handoff ends by itself: the visitor sees "Nobody from our team is available right now. You're chatting with VoteBot again." plus the support email, the input is freed, VoteBot answers again, and the Slack thread gets one line saying the handoff was closed. This is the same at any hour (there is no hours rule). A visitor who comes back on another worker after the time has passed gets the same ending on their next message
 
 **Multi-worker support**: the number of uvicorn workers is `WEB_CONCURRENCY` (1 in production today; see [the runbook](docs/RUNBOOK-civic-host-ddp-next.md#38-how-many-workers)). Redis ensures that Slack events received by one worker are delivered to the user's WebSocket on another worker, and a chat session (history, handoff state) is kept in Redis too, so a visitor who reconnects to another worker keeps both. See [Troubleshooting](docs/TROUBLESHOOTING.md#human-handoff-messages-dropped-in-multi-worker-deployment) for details.
 
