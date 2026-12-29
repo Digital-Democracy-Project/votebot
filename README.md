@@ -359,7 +359,7 @@ VoteBot supports seamless handoff to human agents via Slack when users request h
 ### How It Works
 
 1. User sends message like "I want to talk to a human"
-2. VoteBot detects handoff request (`requires_human: true`)
+2. VoteBot detects handoff request (`requires_human: true`). With no Slack tokens set the flag is always false, so the widget never offers the "talk to a human" button and the visitor just gets the normal answer
 3. A thread is created in the support channel with conversation context
 4. Thread-to-session mapping is stored in both local memory and Redis (`votebot:threads` hash)
 5. Human agents reply in the Slack thread

@@ -999,7 +999,8 @@ async def handle_user_message(
                 )
 
                 # Check for human handoff triggers (a fixed which-session question is not an answer to score)
-                requires_human = check_human_handoff(message, full_response, confidence)
+                # ...and the offer is made only where a handoff can start: with no Slack setup the button would do nothing (VOTEBOT-126)
+                requires_human = check_human_handoff(message, full_response, confidence) and get_slack_service().is_configured
                 if chunk.pending_choice is not None:
                     confidence, requires_human = CACHED_ANSWER_CONFIDENCE, False
                     manager.update_session(

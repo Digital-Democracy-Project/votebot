@@ -29,7 +29,7 @@ every step starts with a read-only check and every value that is not in a repo i
 | Front door | the old server's nginx; `votebot.digitaldemocracyproject.org`, proxied by Cloudflare | **the broker's nginx**: two paths on `mapapp.digitaldemocracyproject.org` (DNS-only in Cloudflare) |
 | Index | `votebot-large` | `ddp-knowledge-base` |
 | Data pipeline | the old ddp-sync, also frozen on a branch | the new ddp-sync on the new server |
-| Slack handoff | stays here | **off** until the new copy gets its own Slack setup (only one copy may hold the Slack connection) |
+| Slack handoff | stays here | **off** until the new copy gets its own Slack setup (only one copy may hold the Slack connection). While it is off a visitor is never offered the "talk to a human" button (VOTEBOT-126) |
 | Webflow | still used | **none at all** |
 
 Decisions recorded:
