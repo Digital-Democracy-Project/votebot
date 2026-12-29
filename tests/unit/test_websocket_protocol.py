@@ -35,6 +35,15 @@ DEFAULT_CITATIONS = [
 ]
 
 
+def _slack_on():
+    """A Slack service that says it is set up (and starts and does nothing)."""
+
+    async def start(**_):
+        return None
+
+    return SimpleNamespace(is_configured=True, start=start)
+
+
 class FakeAgent:
     """Stands in for VoteBotAgent: records what it was given and streams a canned answer."""
 
@@ -313,9 +322,35 @@ class TestContextUpdate:
 
 
 class TestHandoffTrigger:
-    def test_asking_for_a_human_sets_requires_human(self, client):
+    def test_asking_for_a_human_sets_requires_human(self, client, monkeypatch):
+        monkeypatch.setattr(ws, "get_slack_service", lambda: _slack_on())  # VOTEBOT-126
         with client.websocket_connect("/ws/chat?session_id=s1") as conn:
             conn.receive_json()
             conn.send_json(_user_message("I want to speak to a human"))
             frames = _read_until(conn, "stream_end")
         assert frames[-1]["payload"]["requires_human"] is True
+
+
+class TestHumanOfferNeedsSlack:
+    """VOTEBOT-126: the "talk to a human" offer (`requires_human`) is made only when Slack can take the handoff."""
+
+    ASKS = ["can I talk to a person please", "this is useless"]  # an explicit request, a frustration phrase
+
+    def _end(self, client, text):
+        with client.websocket_connect("/ws/chat?session_id=s1") as conn:
+            conn.receive_json()
+            conn.send_json(_user_message(text))
+            return _read_until(conn, "stream_end")[-1]["payload"]
+
+    @pytest.mark.parametrize("text", ASKS)
+    def test_slack_not_configured_offers_no_human(self, client, text):
+        assert self._end(client, text)["requires_human"] is False
+
+    @pytest.mark.parametrize("text", ASKS)
+    def test_slack_configured_offers_a_human(self, client, monkeypatch, text):
+        monkeypatch.setattr(ws, "get_slack_service", lambda: _slack_on())
+        assert self._end(client, text)["requires_human"] is True
+
+    def test_no_offer_is_stored_for_confirmation_when_slack_is_off(self, client):
+        self._end(client, "can I talk to a person please")
+        assert not ws.sessions["s1"].get("pending_handoff_message")
