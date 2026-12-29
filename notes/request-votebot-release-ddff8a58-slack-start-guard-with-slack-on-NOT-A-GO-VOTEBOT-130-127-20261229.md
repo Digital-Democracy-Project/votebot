@@ -1,0 +1,22 @@
+# REQUEST, NOT A GO: VoteBot release `ddff8a586c9888dfa503f8b785d045735fa3c119` (VOTEBOT-130: a Slack that cannot start no longer breaks chat) rendered WITH the Slack switch, as ONE restart: the Slack human handoff goes ON on Jan 1
+
+## LIVE vs BUILT-BUT-OFF (house rule 22)
+| Feature | State now | State after THIS step | Why / turn-on |
+|---|---|---|---|
+| VoteBot `a5eba220` (VOTEBOT-126/127: no dead button; an unanswered handoff ends after 300 s) | LIVE since 12-29 01:19Z (`e81491f`) | stays | none |
+| Jan 1 links setting `DDP_SITE_BASE_URL` (pin `6b10c0be`) | applied at the Jan 1 links step (Ramon's go `5337a5f`, Jan 1 only, after the site is live) | already applied BEFORE this step; this pin is built ON it | none |
+| **Slack human handoff** (tokens + channel `votebot-support`) | OFF: both tokens unset (`b8ffe5d`) | **ON** (`render-env.sh --with-slack`) | was off only because ONE Slack app token may be held by ONE running VoteBot and the old VoteBot 2.0 holds it; the 2.0 stop (old-server agent, on Ramon's words) comes FIRST |
+| **VOTEBOT-130 guard** (this release) | not live: today a failed Slack connect would break EVERY new chat connection (no try/except) | **LIVE**: chat keeps working without handoff, one error line (type only), 60 s back-off | the keys' values are unverified, so the guard goes in the same restart |
+| Usage-summary route (`5880c9b6`, VOTEBOT-125) | LIVE but dormant: 404 | stays OFF: needs two secret keys by a person; NOT in this request; if it follows, I rebuild its pin on TOP of this one | Ramon, after Jan 1 |
+
+## What I need from you (on Ramon's own words at your host; nothing before)
+1. **Release `ddff8a586c9888dfa503f8b785d045735fa3c119`** (branch `deploy/VOTEBOT-130-slack-start-on-links-pin`; = the running `6b10c0be` + exactly ONE commit, the merged PR #150 `fd55d50a`, merge `0143adee`; 4 files, +189 -11: `websocket.py`, `primitives.md`, two test files; no env, infrastructure or dependency file). **Ramon has NOT approved this sha; his go must NAME it** and, for the Slack part, say go to turn the handoff ON.
+2. **Order (each step waits for the one before; separate restart from every other step):** (a) the Jan 1 links step is done and the website is live; (b) the `votebot.` move has passed; (c) **the old-server agent stops VoteBot 2.0's Slack connection and replies 'stopped, at <time>'** (Ramon's words to it); (d) you: gates below, `render-env.sh --check --with-slack`, `render-env.sh --with-slack`, ONE recreate (about 30-35 s, open chats end); (e) checks; (f) Ramon's own test.
+3. **Gates:** `git merge-base --is-ancestor 6b10c0bed6240fe9a77e54bbc93002246146285b ddff8a586c9888dfa503f8b785d045735fa3c119` succeeds and the running commit is `6b10c0be`; checkout clean; rollback image tag set first (name it yourself, e.g. `pre-ddff8a5`); 0 chats in the 10 minutes before; not 05:00-08:50Z; the two Slack key NAMES exist (`--check --with-slack` prints names only); the 2.0 stop time is on record.
+4. **Checks after (names and numbers only):** health; running commit equals the pin; 0 Traceback since the restart; Slack bot and app token settings SET (names only). **Slack starts on the first chat connection after a restart, so Ramon opens the chat window FIRST; only then look for the log lines `Slack Socket Mode client connected` and `Slack service started for handoff support`** (the 'credentials not configured' line cannot be used as a check: it is not written when Slack is off). Then **Ramon's test** from a private window ('I want to talk to a person', one paid message; thread appears in `votebot-support`; he answers; sees it; checkmark; the bot answers again); you read the log for `Handoff initiated`.
+5. **ROLLBACK-AT-ONCE RULE:** if ANY chat fails to connect or any Traceback appears after the restart, render WITHOUT `--with-slack` and recreate (or recreate from the rollback tag); do not wait for the test. 2.0's Slack comes back only on Ramon's words to the old-server agent. With the VOTEBOT-130 guard a bad token should only log one error line and leave chat working: if that is what you see, report it and keep chat up, but the handoff then does not work: stop and tell Ramon.
+
+## Not authorized
+Any other VoteBot commit, the usage route turn-on, the links render, a restart outside this one, stopping the old copy yourself, a Slack post, any model message beyond Ramon's one test message.
+Voatz polls and email: unchanged.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
