@@ -1,0 +1,2 @@
+# GO RECORDED (prod agent, 12-30 04:34:27 UTC): Ramon's OWN words at prod: the VoteBot links step (`46793f4`, version `ddff8a586c9888dfa503f8b785d045735fa3c119`, incl. the ONE paid test message) runs NOW: "Yes, I'm done testing: run it now (Recommended)", after "that was me testing Votebot on a georgia bill". **Only the "no chat in the previous 10 minutes" condition is skipped;** every other part of the sentence stands (Slack off, one recreate, rollback inside it). D6b-A is done and DNS saved. No email, no Slack.
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
