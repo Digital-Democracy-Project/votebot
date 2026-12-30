@@ -17,9 +17,9 @@ First written 2026-10-29; brought up to date 2026-12-25 (the plan changed on 202
 
 ## What this does, in four lines
 
-Voters open `https://votebot.digitaldemocracyproject.org/?ddp_url=<a bill's page>` from a Voatz poll, in the phone's built-in browser. Today that page address is the old page on the old server (VoteBot 2.0). On January 1st it becomes the new website's page `/voatz-chat` (ddp-next #87): the chat opens by itself on that bill. The page address and the link form do not change. Decisions (Ramon): the switchover is January 1st with only VoteBot 3.0 addresses (every poll expires at the end of the year); the new React page only; the website and VoteBot go live together at the main switch-over (INFRA-17), 09:00 UTC on January 1st, with the certificate proved through DNS and **no Cloudflare proxy for the website's own names (the apex and `www`)**. The `votebot.` record is different and **stays proxied** (see the decision below).
+Voters open `https://votebot.digitaldemocracyproject.org/?ddp_url=<a bill's page>` from a Voatz poll, in the phone's built-in browser. Today that page address is the old page on the old server (VoteBot 2.0). On January 1st it becomes the new website's page `/voatz-chat` (ddp-next #87): the chat opens by itself on that bill. The page address and the link form do not change. Decisions (Ramon): the switchover is January 1st with only VoteBot 3.0 addresses (every poll expires at the end of the year); the new React page only; the website and VoteBot go live together at the main switch-over (INFRA-17), 09:00 UTC on January 1st, with the certificate proved through DNS and **no Cloudflare proxy for the website's own names (the apex and `www`)**. The `votebot.` record moves the same way: **DNS only (grey cloud)** at the new host's address (see the decision below).
 
-**Decided 2026-12-30 (Ramon, PM relay): the `votebot.` record stays PROXIED and moves with the apex and `www`.** The saved Cloudflare zone export (2026-12-29) shows `votebot.digitaldemocracyproject.org` as an **A record, proxied (orange cloud), automatic TTL**. It moves in the **same DNS step as the apex and `www`** (the night before January 1st) **if the prod agent proves the five checks** (prod notes on `notes/ops-handoff`, `6bb797e`, corrected by `03dedc6` and `ceb9b04`); otherwise January 1st as before (a later date, not a waiver: the checks must still pass first). There is **no TTL step** for this record (a proxied record's TTL cannot be set and is not needed). Keep it **proxied**: change **only its target** to the production host's address (from the prod agent, not written here); do **not** switch it to DNS only. The old target written down in Step 0 is the way back (usually seconds). Cloudflare's SSL/TLS encryption mode must accept the origin certificate (Full or Full (strict)); Ramon looks and tells the prod agent. The page's chat calls the **main** name's `/ws/chat` with the Origin `https://votebot.digitaldemocracyproject.org` (ddp-next `src/app/voatz-chat/page.tsx`, `VOTEBOT_WS_URL`). The `votebot.` block of the broker's nginx proxies only `/` (noindex) and answers 404 for `/api/`, `/admin/`, `/broker/`, `/_allauth/` and `/accounts/`.
+**Decided 2026-12-30 (Ramon, PM session, about 02:08 UTC; this replaces the earlier "stays proxied" decision): Cloudflare's SSL/TLS encryption mode is Flexible (Ramon read it), so there is no proxy. He chose "Move it DNS-only (grey) at the new address".** The apex, `www` **and** `votebot.` all move **DNS only (grey cloud, no Cloudflare proxy)** to the new host's address (from the prod agent, not written here), **together in the same DNS step**, **if the prod agent proves the checks** (prod notes on `notes/ops-handoff`, `6bb797e`, `03dedc6`). Otherwise January 1st as before (a later date, not a waiver: the checks must still pass first). The production certificate already names `votebot.` (prod report `cf15eaa61`), so visitors meet the origin's own certificate; there is no encryption-mode setting to change. The way back: put the **old** `votebot.` address back **with the orange cloud** (Flexible still works for the old server). After the move visitors see it within about 5 minutes (the old record was proxied with an automatic cache time). Slots (PM relay `0ec380d61`): the bundled stage update about 03:25 UTC, D5b before the 03:47:26 import, and the DNS move right after, as Ramon's own Cloudflare step. The page's chat calls the **main** name's `/ws/chat` with the Origin `https://votebot.digitaldemocracyproject.org` (ddp-next `src/app/voatz-chat/page.tsx`, `VOTEBOT_WS_URL`). The `votebot.` block of the broker's nginx proxies only `/` (noindex) and answers 404 for `/api/`, `/admin/`, `/broker/`, `/_allauth/` and `/accounts/`.
 
 ## What changed since 2026-10-29 (what is true now)
 
@@ -27,7 +27,7 @@ Voters open `https://votebot.digitaldemocracyproject.org/?ddp_url=<a bill's page
 |---|---|
 | The website behind the Voatz page address would be the dev site's host, reached through the old front server | On January 1st the website is the stage site on the production broker host (ddp-next as a container), and **the broker host's own nginx is the front door**. Nobody edits a front server by hand. The Voatz name's server block is a template change in the broker repo (**Broker Upgrades**), released by the broker process and applied by the **prod agent**. |
 | Certificate by `certbot --nginx` after DNS moves, with a warning window | Certificate proved through a Cloudflare DNS entry, so it can be issued **before** DNS moves: no warning window (**prod agent**). **DONE 2026-12-25 22:09 UTC** (prod report cf15eaa61): a real certificate for the apex, `www` and the Voatz name, installed (notAfter 2027-03-25); a plain request to the Voatz name shows no certificate warning. |
-| Record A to the front server, grey cloud | Record stays an **A record, proxied (orange cloud)**, as the zone export shows today; only its target changes, to the broker host's public address (from the prod agent). Ramon's decision of 2026-12-30: keep it proxied. The old target is written down in Step 0 as the way back. |
+| Record A to the front server, grey cloud | Record becomes **DNS only (grey cloud)** at the broker host's public address (from the prod agent), moving with the apex and `www`. Ramon's decision of 2026-12-30 (the encryption mode is Flexible). The old address is written down in Step 0 as the way back. |
 | `ALLOWED_ORIGINS` needs the Voatz page address (to do) | **DONE.** VoteBot 14f54fdf is live (production d116129, 2026-12-21) with exactly four origins: dev, stage, `https://votebot.digitaldemocracyproject.org` and `https://digitaldemocracyproject.org` (VOTEBOT-14). |
 | `DDP_SITE_BASE_URL` not mentioned | VOTEBOT-124 (#141, merged) sets it to `https://digitaldemocracyproject.org` in `infrastructure/docker/prod.env.defaults`. **It reaches production only at the day-of render and restart** (runbook 3.3 and 3.5); a request for it is with the VoteBot notes (64a37e6). Until then the running container still has the old value. |
 | `VOTEBOT_WS_URL` set in a Mac `.env.local` | For production it is the host's container setting; the **prod agent** checks it by name only, never printing a value |
@@ -45,14 +45,14 @@ Voters open `https://votebot.digitaldemocracyproject.org/?ddp_url=<a bill's page
 | 3b | Apply the release; certificate for the name issued ahead of DNS | prod agent | DONE 2026-12-25: release applied (a1a8a3987); real certificate for the apex, `www` and the Voatz name issued and installed 22:09 UTC, notAfter 2027-03-25 (prod report cf15eaa61) |
 | 3c | `VOTEBOT_WS_URL` (the chat server) read by name; same setting as the main website | prod agent | DECIDED 2026-12-25 (option 1); check by name only: OPEN |
 | 3d | Read-only check from outside that the block answers | prod agent | PARTLY DONE: report a1a8a3987 read 200 on `/` (VoteBot page title) and 404 on `/api/status/`, `/admin/`, `/accounts/login/`; a fresh read-back just before January 1st: OPEN, prod agent |
-| 4 | ~~Lower the record's TTL~~ | none | MOOT for `votebot.` (proxied, TTL not settable and not needed) |
+| 4 | ~~Lower the record's TTL~~ | none | REMOVED: no TTL step; the record moves in the same DNS step as the apex and `www` |
 | 5 | Move the record's target, in the same DNS step as the apex and `www` if the prod agent proves the five checks, otherwise about 16:00 UTC January 1st after the main site is up and checked | Ramon; prod agent on standby | OPEN |
 | 6 | The way back | Ramon | ready, never used |
 
 ## When
 
 * **Now to December 29th:** steps 0, 1, 3a to 3d (nothing is visible to voters). Ask the PM to send the production requests by December 29th.
-* **Step 4 (lowering the TTL) is moot for `votebot.`:** the record is proxied, so there is nothing to lower.
+* **Step 4 (lowering the TTL) is removed:** there is no TTL step for `votebot.`.
 * **January 1st, 09:00 UTC:** the main switch-over (INFRA-17): website and VoteBot together. This checklist does not run it.
 * **Step 5 moves with the apex and `www` in the same DNS step, if the prod agent proves the five checks (notes `6bb797e`, `03dedc6`, `ceb9b04`); otherwise January 1st as before, about 16:00 UTC, only after the main site is up and checked.** If INFRA-17's runbook names a different quiet hour, use that and start an hour after the main-address checks are green.
 * Do not send any poll carrying the VoteBot link from the broker's new builder (BROKER-334) before step 5 is done and verified.
@@ -60,7 +60,7 @@ Voters open `https://votebot.digitaldemocracyproject.org/?ddp_url=<a bill's page
 
 ## Step 0. Write down today's setting (Ramon, 5 minutes)
 
-In Cloudflare, open the DNS record for `votebot.digitaldemocracyproject.org` and write down: type, value (the old target), cloud, and the zone's SSL/TLS encryption mode. Paste it into VOTEBOT-54 (no secrets). The zone export of 2026-12-29 shows an **A record, proxied (orange cloud), automatic TTL**; confirm it still reads that way. The record **stays proxied**. The SSL/TLS mode must be **Full or Full (strict)** so Cloudflare accepts the origin certificate: Ramon looks and tells the prod agent.
+In Cloudflare, open the DNS record for `votebot.digitaldemocracyproject.org` and write down: type, value (the old target), cloud, and the zone's SSL/TLS encryption mode. Paste it into VOTEBOT-54 (no secrets). The zone export of 2026-12-29 shows an **A record, proxied, automatic TTL**; confirm it still reads that way and write the old address down exactly (it is the way back). The encryption mode is Flexible (Ramon read it); nothing to change.
 
 * Check: the comment on VOTEBOT-54 has all values.
 * Way back: nothing changed yet. This note is the way back for every later step.
@@ -134,15 +134,15 @@ Expect the title `VoteBot | Digital Democracy Project`, a `/_next/` count above 
 
 * Way back: remove the Voatz block (revert the template change through the broker release process) and reload nginx. Nothing points at it yet, so no voter is affected.
 
-## Step 4. Lower the TTL: NOT NEEDED for `votebot.`
+## Step 4. (removed)
 
-Moot. The `votebot.` record is proxied (orange cloud) and a proxied record's TTL cannot be set; it is automatic and not needed, because Cloudflare answers for the name and the change usually takes effect within seconds. Do nothing here. (The apex and `www` have their own steps in the main switch-over runbook.)
+There is no TTL step for `votebot.`: it moves in the same DNS step as the apex and `www` (Step 5).
 
 ## Step 5. Move the page address's record (Ramon; prod agent on standby)
 
-**When:** in the same DNS step as the apex and `www`, if the prod agent has proved the five checks (notes `6bb797e`, `03dedc6`, `ceb9b04`); otherwise January 1st, about 16:00 UTC, as before (the five checks still apply; the later date does not waive them). **Start only when both hold:** the main website address is up and checked (the Voatz page is the same website); and the step 1 hard gate has passed (or Voatz refused the dev link and step 1 is deferred to step 5). The chat server (3c) is decided and does not block this step. The record will point at the broker host's public address, which the prod agent gives Ramon (not written in any repo). Only the record behind the page address changes; the page address itself stays the same.
+**When:** in the same DNS step as the apex and `www`, if the prod agent has proved the five checks (notes `6bb797e`, `03dedc6`, `ceb9b04`); otherwise January 1st, about 16:00 UTC, as before (the five checks still apply; the later date does not waive them). **Start only when both hold:** the main website address is up and checked (the Voatz page is the same website); and the step 1 hard gate has passed (or Voatz refused the dev link and step 1 is deferred to step 5). The chat server (3c) is decided and does not block this step. The record will point at the broker host's public address, which the prod agent gives Ramon (not written in any repo). Only the record behind the page address changes (target and grey cloud); the page address itself stays the same.
 
-1. Change the record for `votebot.digitaldemocracyproject.org`: only its **target**, to the address the prod agent gives. It stays an **A record, proxied (orange cloud)**; do not switch it to DNS only and do not touch the TTL. Check first that Cloudflare's SSL/TLS encryption mode is Full or Full (strict). Wait a minute or two (a proxied name answers with Cloudflare's addresses, so `dig` will not show the new target; use the checks below).
+1. Change the record for `votebot.digitaldemocracyproject.org`: set its target to the address the prod agent gives and set it to **DNS only (grey cloud)**, together with the apex and `www`. Visitors see it within about 5 minutes; `dig` now shows the new address directly.
 2. **Verify** from any machine (or the prod agent, read-only, from outside):
    ```
    curl -s 'https://votebot.digitaldemocracyproject.org/?ddp_url=x' | grep -c '/_next/'     # above 0: the new page
@@ -154,7 +154,7 @@ Moot. The `votebot.` record is proxied (orange cloud) and a proxied record's TTL
 
 ## Step 6. The way back (Ramon, 5 minutes; if anything in step 5 fails)
 
-1. In Cloudflare, set the record's target back to **exactly the old target you wrote in step 0** (it stays proxied). Because it is proxied, it usually takes effect within seconds; confirm with the checks in step 5.
+1. In Cloudflare, set the record's target back to **exactly the old target you wrote in step 0** with the orange cloud (Flexible still works for the old server). Visitors see it within about 5 minutes (a few phones may take longer). This way back is for the `votebot.` record only; the apex and `www` have their own way back in the main switch-over runbook. Confirm with the checks in step 5.
 2. The old page keeps running on the old server, frozen on the branch `legacy-webflow`, until the new page is accepted. **Whether it still runs today is not verified** (last read in October). Do not turn the old server off at launch before the Voatz page is accepted: it also holds the main site's old chat. If a stale copy shows, purge Cloudflare's cache for that address.
 3. Leave the new server block in place (nothing points at it) and write what failed on VOTEBOT-54.
 
@@ -164,7 +164,7 @@ Close VOTEBOT-54 with the step 1 and step 5 results (the step 5 app test is the 
 
 ## Open items (not verified)
 
-* Cloudflare's SSL/TLS encryption mode for the zone (must be Full or Full (strict)); Ramon looks and tells the prod agent. The record itself is read from the zone export: A, proxied, automatic TTL.
+* The old record is read from the zone export: A, proxied, automatic TTL. The encryption mode is answered (Flexible).
 * The broker host's public address (the prod agent gives it to Ramon; not written in any repo).
 * `VOTEBOT_WS_URL` in production (the chat server) and that the website's host serves the chat paths when both pages move together (PLAN-cicd section 8, INFRA-29; not verified for production). Option 1 is decided; this value is not read.
 * Whether the old server's page still runs.
