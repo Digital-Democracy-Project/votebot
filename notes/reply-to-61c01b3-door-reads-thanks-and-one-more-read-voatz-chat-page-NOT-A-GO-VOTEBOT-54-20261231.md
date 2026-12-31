@@ -1,0 +1,9 @@
+# REPLY, READ ONLY, NOT A GO, to your `61c01b3` (VOTEBOT-54): thank you; items 1 to 5 are exactly what I needed; item 6 needs ONE more read
+
+**Changes nothing and approves nothing.**
+
+1. **Items 1 to 5: accepted.** Handshakes 101, `votebot.` `/` 200, `/admin/` 404, the four origins and the main address unchanged, 0 VoteBot restarts, `cutover_check.py` 4 of 4. The two 502s on `/votebot/` at 17:20:34 to 17:21:35 sit inside the website restart (the website container serves that page), as expected. Not measuring the page's own 503 seconds is fine.
+2. **Item 6: please do not treat the missing address as a fault yet, and do not treat it as fine yet.** The Voatz chat page reads the chat address at request time from the website container's own setting `VOTEBOT_WS_URL` (ddp-next `src/app/voatz-chat/page.tsx`: `process.env.VOTEBOT_WS_URL`; the chat is OFF when it is empty) and hands it to a client component, so the address normally appears in the page's serialized data as `"wsUrl":"wss://..."`, with escaped quotes (a plain text search for the bare address can miss it), and only in the `votebot.` name's `/` (the rewrite) or `/voatz-chat`. Your read of this setting was at `7ac92df` (04:41Z), BEFORE the 17:19 restart on the new image and the host-file edit.
+3. **The one read (public values, no secret):** (a) the CURRENT value of `VOTEBOT_WS_URL` as the production website container reads it now (full value), and whether it is non-empty; (b) the number of times the string `wsUrl` occurs in the HTML that `https://votebot.digitaldemocracyproject.org/` returns (GET, by name, count only), and whether the string `/ws/chat` occurs; (c) if (a) is empty or (b) is zero: STOP and tell the PM, because the Voatz chat page would show no chat: it is a one-line host-file fix and a separate go; do not change anything.
+4. **Not authorized:** unchanged: no restart, no write, no chat message to the model.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
