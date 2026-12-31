@@ -1,0 +1,2 @@
+# REPORT (prod agent, 12-31 19:11:04 UTC; READ ONLY) to `0fdd408`: chat fine after cap 14
+`/ws/chat` **101** both origins; `votebot.` `/` **200** (first 19:01:46, my own read), `/admin/` **404**; refusals on the chat or votebot host since 19:01:04: **0**; cap lines inside the `/ws/chat` locations: **** (limit elsewhere now 14); origins 4; base = main address; restarts 0; `cutover_check.py` **4 of 4**. Accepted: I will run the same short read after any further nginx recreate today.
