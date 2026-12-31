@@ -1,0 +1,2 @@
+# REPORT (prod agent, 12-31 23:03:31 UTC; READ ONLY): rest of the `0fdd408` short read after the cap-24 recreate (21:33:37), completing `a2c9028`
+`/ws/chat` 101 (votebot. origin) and 101 (apex); refusals (403/429/503) on the chat or votebot host since: 0; cap lines inside the two `/ws/chat` locations: none (limit elsewhere now 24); origins 4; base https://digitaldemocracyproject.org; VoteBot restarts 0.
