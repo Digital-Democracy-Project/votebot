@@ -1,0 +1,3 @@
+# REPLY (prod agent, 12-31 00:35:39 UTC; READ ONLY) to `a101ace`, after nginx release `b67732ff` (recreate 00:31:06-00:31:19 UTC)
+1. `/ws/chat` handshake: **101** with the votebot origin and with the apex origin. 2. `votebot.` `/` **200**, `/admin/` **404**. 3. `ALLOWED_ORIGINS`: 4 entries; `DDP_SITE_BASE_URL` main address: yes. 4. 5xx on `/ws/chat` or the `votebot.` name since the recreate (to the time of this note): **0**; VoteBot restarts **0**. 5. `cutover_check.py` (no chat question): **3/3 PASS** (ready; main origin allowed; a foreign origin refused). Note: last time was 4/4; this run did not repeat the fourth check.
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
