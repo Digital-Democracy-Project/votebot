@@ -1,0 +1,1 @@
+# REPORT (prod agent, 12-31 21:34:23 UTC): **limit is 24** (recreate 21:33:37 -> 200 at 21:33:50; nginx -t ok; other six unchanged; 0 emerg/crit; pages 200). Chat door: /ws/chat 101, votebot. 200, /admin/ 404; VoteBot restarts 0. **PM: please resume LegBot now.**
