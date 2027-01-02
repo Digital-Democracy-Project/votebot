@@ -1,6 +1,6 @@
 """Usage counters for monitoring (VOTEBOT-125, docs/USAGE-SUMMARY.md): per-minute aggregates in VoteBot's own Redis.
 
-Off unless `usage_summary_enabled` AND the token AND the salt are set: then `record_message` returns before any Redis
+Off unless `usage_summary_enabled` AND the token are set (the salt is optional, see `visitor_salt`): then `record_message` returns before any Redis
 call. Aggregates only: counts, token totals, first-token samples, and the visitor as a keyed hash (never the raw id).
 No message text, ip or session id ever reaches Redis, a log line or the summary. Writes are fire-and-forget: a Redis
 error is swallowed (one rate-limited warning) and never touches a chat.
@@ -35,13 +35,28 @@ _last_warning = 0.0
 _pending: set[asyncio.Task] = set()
 
 
+# Fixed context string for deriving the visitor-hash key from the token (changing it changes every hash).
+SALT_CONTEXT = b"votebot-usage-summary-visitor-hash-v1"
+
+
 def usage_summary_active(settings: Settings) -> bool:
-    """True only when the feature is on and both secrets are set (fail closed)."""
-    return bool(
-        settings.usage_summary_enabled
-        and settings.usage_summary_token.get_secret_value()
-        and settings.usage_summary_salt.get_secret_value()
-    )
+    """True only when the feature is on and the token is set (fail closed). The salt is optional."""
+    return bool(settings.usage_summary_enabled and settings.usage_summary_token.get_secret_value())
+
+
+def visitor_salt(settings: Settings) -> str:
+    """The key of the visitor hash: the explicit `usage_summary_salt` when set (old behaviour), else derived from the token.
+
+    Derived as HMAC-SHA256(key=token, message=fixed context) rather than using the token itself: the token is the bearer
+    secret the monitor sends on every request, so the hash key must not equal it (a leaked hash key must not be a usable
+    token, and the domain-separating context keeps the two uses apart). Rotating the token changes the hashes, which is
+    harmless: the route only looks back 60 minutes.
+    """
+    explicit = settings.usage_summary_salt.get_secret_value()
+    if explicit:
+        return explicit
+    token = settings.usage_summary_token.get_secret_value()
+    return hmac.new(token.encode(), SALT_CONTEXT, hashlib.sha256).hexdigest()
 
 
 def visitor_hash(visitor_id: str, salt: str) -> str:
@@ -105,7 +120,7 @@ async def record_message(
                 pipe.expire(base + "f", BUCKET_TTL_S)
             await pipe.execute()
             if visitor_id:
-                hashed = visitor_hash(visitor_id, settings.usage_summary_salt.get_secret_value())
+                hashed = visitor_hash(visitor_id, visitor_salt(settings))
                 if await client.hexists(base + "v", hashed) or await client.hlen(base + "v") < MAX_VISITORS_PER_MINUTE:
                     await client.hincrby(base + "v", hashed, 1)
                     await client.expire(base + "v", BUCKET_TTL_S)

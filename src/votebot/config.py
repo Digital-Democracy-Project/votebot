@@ -96,7 +96,7 @@ class Settings(BaseSettings):
     redis_ttl_seconds: int = 3600
 
     # Usage summary for monitoring (VOTEBOT-125, docs/USAGE-SUMMARY.md). Off by default; the route answers 404 unless the
-    # switch is on AND the token AND the salt are both set. Aggregates only, no personal data.
+    # switch is on AND the token is set. The salt is optional: empty means it is derived from the token. Aggregates only.
     usage_summary_enabled: bool = False
     usage_summary_token: SecretStr = Field(default=SecretStr(""))
     usage_summary_salt: SecretStr = Field(default=SecretStr(""))
