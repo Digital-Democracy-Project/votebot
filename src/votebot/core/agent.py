@@ -23,7 +23,7 @@ from votebot.utils.bill_choice import (
     build_question,
     decide_session,
 )
-from votebot.core.citations import chunks_used_by
+from votebot.core.citations import chunks_used_by, one_link_per_destination
 from votebot.core.prompts import build_system_prompt, format_retrieved_chunks
 from votebot.core.reply_filter import ReplyFieldFilter, filter_reply
 from votebot.core.retrieval import RetrievalResult, RetrievalService
@@ -1046,6 +1046,7 @@ class VoteBotAgent:
             retrieved_chunks=retrieval_result.chunks,
         )
         citations = self._cite_chunks_used(llm_response.content, citations, retrieval_result, page_context)
+        citations = one_link_per_destination(citations, page_context)  # VOTEBOT-131
 
         # Step 12: Calculate final confidence
         confidence = self._calculate_confidence(
@@ -1411,6 +1412,7 @@ class VoteBotAgent:
                     retrieved_chunks=retrieval_result.chunks,
                 )
                 citations = self._cite_chunks_used(full_response, citations, retrieval_result, page_context)
+                citations = one_link_per_destination(citations, page_context)  # VOTEBOT-131
 
                 confidence = self._calculate_confidence(
                     response=full_response,
