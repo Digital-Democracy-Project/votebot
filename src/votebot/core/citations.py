@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
+from urllib.parse import unquote, urlparse
 
 from votebot.services.vector_store import SearchResult
 
@@ -81,3 +82,72 @@ def chunks_used_by(
         if len(used) == MAX_CITATIONS:
             break
     return used
+
+
+# --- Links an answer may carry (VOTEBOT-131) ---------------------------------------------------------------
+# The visitor is looking at a page; a source link back to that same page only reopens it. And one source that
+# several chunks came from is one link, not one per chunk. `_PAGE_BILL_PATH` reads our own bill address
+# (`/bill/{jurisdiction}/{session}/{identifier}`, in either spelling: "US/119/HR%2011346" or "us/119/hr-11346/...").
+
+OUR_DOMAIN = "digitaldemocracyproject.org"
+_PAGE_BILL_PATH = re.compile(r"^/bill/([^/]+)/([^/]+)/([^/]+)", re.IGNORECASE)
+
+
+def _squash(value: str | None) -> str:
+    return re.sub(r"[^a-z0-9]", "", unquote(value or "").lower())
+
+
+def _same_address(a: str, b: str) -> bool:
+    pa, pb = urlparse(a.strip()), urlparse(b.strip())
+    return (pa.hostname or "").lower() == (pb.hostname or "").lower() and unquote(pa.path).rstrip("/").lower() == unquote(pb.path).rstrip("/").lower()
+
+
+def _host(url: str) -> str:
+    return (urlparse(url.strip()).hostname or "").lower().removeprefix("www.")
+
+
+def _our_site(url: str, page_context) -> bool:
+    """The page's own host, or any host of the project's site (the address the chat server writes may differ
+    from the host the visitor is on: the dev site against the production address)."""
+    host = _host(url)
+    own = _host(page_context.url) if page_context.url else ""
+    return host in (own, OUR_DOMAIN) or host.endswith("." + OUR_DOMAIN)
+
+
+def is_current_page(url: str | None, page_context) -> bool:
+    """True when `url` is the page the visitor is on: its own address, or (on a bill page) any spelling of
+    that bill's page on our site. Other pages of ours, other bills and another host's `/bill/...` are not."""
+    if not url or page_context is None:
+        return False
+    if page_context.url and _same_address(url, page_context.url):
+        return True
+    if page_context.type != "bill" or not page_context.id:
+        return False
+    match = _PAGE_BILL_PATH.match(urlparse(url.strip()).path)
+    if not match or not _our_site(url, page_context):
+        return False
+    jurisdiction, session, identifier = match.groups()
+    return (
+        _squash(identifier) == _squash(page_context.id)
+        and _squash(jurisdiction) == _squash(page_context.jurisdiction)
+        and _squash(session) == _squash(page_context.session)
+    )
+
+
+def one_link_per_destination(citations: list, page_context=None) -> list:
+    """The citations with no link back to the current page, and each address once (first wins).
+    A citation with no address is kept as it is."""
+    kept: list = []
+    seen: set[str] = set()
+    for citation in citations:
+        url = citation.url
+        if url:
+            if is_current_page(url, page_context):
+                continue
+            parsed = urlparse(url.strip())
+            key = f"{(parsed.hostname or '').lower()}{unquote(parsed.path).rstrip('/').lower()}?{parsed.query}"
+            if key in seen:
+                continue
+            seen.add(key)
+        kept.append(citation)
+    return kept

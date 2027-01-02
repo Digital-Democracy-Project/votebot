@@ -426,7 +426,7 @@ class RetrievalService:
         )
 
         return RetrievalResult(
-            chunks=self._link_to_ddp_pages(final_results),
+            chunks=self._link_to_ddp_pages(final_results, effective_context),
             query_used=query,
             filters_applied=filters,
             total_retrieved=len(final_results),
@@ -1385,19 +1385,25 @@ class RetrievalService:
         )
         return chunks
 
-    def _link_to_ddp_pages(self, chunks: list[SearchResult]) -> list[SearchResult]:
+    def _link_to_ddp_pages(self, chunks: list[SearchResult], page_context: PageContext | None = None) -> list[SearchResult]:
         """Point bill chunks at their page on our site (canonical-id index, `DDP_SITE_BASE_URL` set).
 
         The chunk's `url` becomes the page URL, so the source header the model is told to cite, the
         citation match and the citation's link all agree; the legislature's own URL is kept as
         `source_url` (the page links to it). Anything else, or an unset base URL, is untouched.
+        **Not the bill the visitor is already on (VOTEBOT-131):** its chunks keep the legislature's own URL, so
+        a source link never sends the visitor back to the page they are reading (and the label, "OpenStates
+        archive", names what the link opens).
         """
         base = self.settings.ddp_site_base_url
         if not (base and self._ocd_mode):
             return chunks
+        on_page = page_context.ocd_bill_id if page_context and page_context.type == "bill" else None
         linked = []
         for chunk in chunks:
             page_url = ddp_bill_url_from_metadata(base, chunk.metadata)
+            if page_url and on_page and str(chunk.metadata.get("ocd_bill_id")) == str(on_page):
+                page_url = None
             if page_url:
                 original = chunk.metadata.get("url")
                 chunk = SearchResult(

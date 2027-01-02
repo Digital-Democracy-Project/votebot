@@ -226,6 +226,12 @@ If no Source URL is provided for a source, fall back to: [Source: source_name]
 IMPORTANT: Always include source citations when your response contains information from the provided context documents. This applies to ALL responses, including follow-up responses where you rephrase, condense, or expand earlier information. If you are reformulating a previous answer, retain the original source citations. Every factual claim about a bill, legislator, or organization should have a source citation.
 """
 
+# Links in an answer (VOTEBOT-131): the chat opens a link in a new tab with an empty chat, and one page was linked three times
+LINK_RULES = """Links in your answer:
+- Give each web address once. Never repeat a link, and do not add a separate "Source:" or "Sources" line for an address already linked in the answer.
+- Never link to the page the visitor is on (the bill, legislator or organization page they are viewing). They are already there: name it in words.
+- A link is for a different page: another bill, legislator or organization page, or an outside source."""
+
 # Human handoff detection prompt
 HUMAN_HANDOFF_PROMPT = """## Human Handoff
 
@@ -303,6 +309,7 @@ def build_system_prompt(
         prompt_parts.append(ENHANCED_CITATION_INSTRUCTION)
     else:
         prompt_parts.append(CITATION_INSTRUCTION)
+    prompt_parts.append(LINK_RULES)
     prompt_parts.append(HUMAN_HANDOFF_PROMPT)
 
     return "\n\n".join(prompt_parts)

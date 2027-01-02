@@ -87,15 +87,17 @@ class TestChunksLinkToOurPages:
         legacy = self._svc(SITE, LEGACY_PINECONE_INDEX_NAME)
         assert legacy._link_to_ddp_pages([_bill_chunk()])[0].metadata["url"] == "https://flsenate.gov/hb219.pdf"
 
-    async def test_retrieve_returns_the_linked_chunks(self):
+    async def test_retrieve_passes_the_page_to_the_linking(self):
         svc = self._svc(SITE)
 
         def respond(f):
             return [_bill_chunk()] if f and f.get("ocd_bill_id") and f.get("document_type") == "bill-text" else []
 
         svc.vector_store.query = self._store(respond)
+        # on the bill's OWN page the source keeps the legislature's address (VOTEBOT-131: no link back to the page);
+        # the mapping to our page for any other page is tested in test_votebot131_links.py and above
         result = await svc.retrieve("what does it do", PageContext(type="bill", ocd_bill_id=BILL))
-        assert result.chunks and result.chunks[0].metadata["url"].startswith(SITE + "/bill/FL/2026/")
+        assert result.chunks and result.chunks[0].metadata["url"] == "https://flsenate.gov/hb219.pdf"
 
     @staticmethod
     def _store(respond):
