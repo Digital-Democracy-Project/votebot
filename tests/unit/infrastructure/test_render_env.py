@@ -245,11 +245,11 @@ class RenderEnvTest(unittest.TestCase):
         self.assertIn("must not define secret names", r.stderr)
         self.assertFalse(self.out.exists())
 
-    # VOTEBOT-125: the optional usage-summary pair is written only as a pair, and never printed.
+    # VOTEBOT-125: the optional usage-summary token (one key is enough; a salt only next to it), never printed.
     PAIR = {"usage_summary_token": "us-tok-SECRETVALUE-20", "usage_summary_salt": "us-salt-SECRETVALUE-21"}
     PAIR_VALUES = ["SECRETVALUE-20", "SECRETVALUE-21"]
 
-    def test_the_usage_summary_pair_is_written_when_both_are_present(self):
+    def test_the_usage_summary_token_and_an_explicit_salt_are_both_written(self):
         self.put("votebot/credentials", dict(VOTEBOT_SECRET, **self.PAIR))
         r = self.run_script()
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -260,7 +260,7 @@ class RenderEnvTest(unittest.TestCase):
             self.assertNotIn(v, r.stdout + r.stderr)
         self.assertNotIn("WARNING", r.stdout + r.stderr)
 
-    def test_with_neither_key_the_pair_is_not_written_and_the_file_is_exactly_as_before(self):
+    def test_with_neither_key_nothing_is_written_and_the_file_is_exactly_as_before(self):
         defaults = Path(self.tmp.name) / "fixed.defaults"
         defaults.write_text("ENVIRONMENT=production\n")
         r = self.run_script(extra_env={"DEFAULTS_FILE": str(defaults)})
@@ -273,30 +273,48 @@ class RenderEnvTest(unittest.TestCase):
             "DDP_OPENSTATES_BEARER_TOKEN=api3-SECRETVALUE-4\n",
         )
 
-    def test_exactly_one_key_writes_neither_and_warns_by_name_only(self):
-        for have, missing_key in (("usage_summary_token", "usage_summary_salt"), ("usage_summary_salt", "usage_summary_token")):
-            for empty in (False, True):  # absent, or present but empty: both count as missing
-                doc = dict(VOTEBOT_SECRET, **{have: "half-SECRETVALUE-22"})
-                if empty:
-                    doc[missing_key] = ""
-                self.put("votebot/credentials", doc)
-                r = self.run_script()
-                self.assertEqual(r.returncode, 0, r.stderr)  # a warning, not a failure: the rest of the .env is still written
-                text = self.out.read_text()
-                self.assertNotIn("USAGE_SUMMARY_TOKEN", text)
-                self.assertNotIn("USAGE_SUMMARY_SALT", text)
-                self.assertIn("API_KEY=vb-api-SECRETVALUE-1\n", text)
-                self.assertIn("WARNING", r.stdout + r.stderr)
-                self.assertIn(missing_key, r.stdout + r.stderr)
-                self.assertNotIn("SECRETVALUE-22", r.stdout + r.stderr)
-                self.out.unlink()
+    def test_the_token_alone_is_written_and_no_salt_is_invented(self):
+        for salt_state in ("absent", "empty"):
+            doc = dict(VOTEBOT_SECRET, usage_summary_token="us-tok-SECRETVALUE-20")
+            if salt_state == "empty":
+                doc["usage_summary_salt"] = ""
+            self.put("votebot/credentials", doc)
+            r = self.run_script()
+            self.assertEqual(r.returncode, 0, r.stderr)
+            text = self.out.read_text()
+            self.assertIn("USAGE_SUMMARY_TOKEN=us-tok-SECRETVALUE-20\n", text)
+            self.assertNotIn("USAGE_SUMMARY_SALT", text)
+            self.assertNotIn("WARNING", r.stdout + r.stderr)
+            self.assertNotIn("SECRETVALUE-20", r.stdout + r.stderr)
+            self.out.unlink()
+
+    def test_a_salt_without_a_token_is_not_written_and_warns_by_name_only(self):
+        for empty in (False, True):  # token absent, or present but empty: both count as missing
+            doc = dict(VOTEBOT_SECRET, usage_summary_salt="half-SECRETVALUE-22")
+            if empty:
+                doc["usage_summary_token"] = ""
+            self.put("votebot/credentials", doc)
+            r = self.run_script()
+            self.assertEqual(r.returncode, 0, r.stderr)  # a warning, not a failure: the rest of the .env is still written
+            text = self.out.read_text()
+            self.assertNotIn("USAGE_SUMMARY_TOKEN", text)
+            self.assertNotIn("USAGE_SUMMARY_SALT", text)
+            self.assertIn("API_KEY=vb-api-SECRETVALUE-1\n", text)
+            self.assertIn("WARNING", r.stdout + r.stderr)
+            self.assertIn("usage_summary_token", r.stdout + r.stderr)
+            self.assertNotIn("SECRETVALUE-22", r.stdout + r.stderr)
+            self.out.unlink()
 
     def test_check_lists_the_pair_names_only_when_it_would_write_them(self):
         r = self.run_script("--check")
         self.assertNotIn("USAGE_SUMMARY", r.stdout)
-        self.put("votebot/credentials", dict(VOTEBOT_SECRET, usage_summary_token="half-SECRETVALUE-22"))
+        self.put("votebot/credentials", dict(VOTEBOT_SECRET, usage_summary_salt="half-SECRETVALUE-22"))
         r = self.run_script("--check")
-        self.assertNotIn("USAGE_SUMMARY", r.stdout)  # one key: nothing would be written
+        self.assertNotIn("USAGE_SUMMARY", r.stdout)  # a salt alone: nothing would be written
+        self.put("votebot/credentials", dict(VOTEBOT_SECRET, usage_summary_token="tok-SECRETVALUE-24"))
+        r = self.run_script("--check")
+        self.assertIn("USAGE_SUMMARY_TOKEN", r.stdout)
+        self.assertNotIn("USAGE_SUMMARY_SALT", r.stdout)  # the token alone would be written
         self.put("votebot/credentials", dict(VOTEBOT_SECRET, **self.PAIR))
         r = self.run_script("--check")
         self.assertEqual(r.returncode, 0, r.stderr)

@@ -151,10 +151,9 @@ def test_default_settings_are_off_with_empty_secrets():
     assert s.usage_summary_token.get_secret_value() == "" and s.usage_summary_salt.get_secret_value() == ""
 
 
-@pytest.mark.parametrize("override", [{"usage_summary_salt": ""}, {"usage_summary_token": ""}])
-def test_enabled_with_an_empty_secret_stays_404_and_writes_nothing(env, override):
+def test_enabled_with_an_empty_token_stays_404_and_writes_nothing(env):
     redis, holder = env
-    holder["s"] = settings(**override)
+    holder["s"] = settings(usage_summary_token="")
     asyncio.run(record())
     assert redis.writes == 0
     assert get(token="").status_code == 404 and get().status_code == 404
@@ -265,6 +264,67 @@ def test_top_visitors_are_stable_salted_hashes(env):
     assert all(t["visitor_hash"] not in ("a", "b", "c", "d") and len(t["visitor_hash"]) == us.HASH_LENGTH for t in top)
     assert us.visitor_hash("a", SALT) == us.visitor_hash("a", SALT)
     assert us.visitor_hash("a", SALT) != us.visitor_hash("a", "another-salt")
+
+
+# ---------- one secret only: the salt is derived from the token (VOTEBOT-125, "drop the salt") ----------
+
+def _top_hashes(token=TOKEN):
+    async def go():
+        await record(visitor_id="a")
+        await record(visitor_id="a")
+        await record(visitor_id="b")
+
+    asyncio.run(go())
+    return [t["visitor_hash"] for t in get(token=token).json()["top_visitors"]]
+
+
+def test_without_a_salt_the_route_works_on_the_token_alone_with_stable_non_raw_hashes(env):
+    redis, holder = env
+    holder["s"] = settings(usage_summary_salt="")
+    assert us.usage_summary_active(holder["s"])
+    first = _top_hashes()
+    assert len(first) == 2 and all(h not in ("a", "b") and len(h) == us.HASH_LENGTH for h in first)
+    assert first == [us.visitor_hash("a", us.visitor_salt(holder["s"])), us.visitor_hash("b", us.visitor_salt(holder["s"]))]
+    redis.data.clear()  # a new run under the same token: same hashes
+    assert _top_hashes() == first
+    assert us.visitor_salt(holder["s"]) != TOKEN  # the derived key is never the raw bearer token
+    everything = json.dumps(get().json()) + json.dumps(redis.data)
+    assert TOKEN not in everything and us.visitor_salt(holder["s"]) not in everything
+
+
+def test_the_derived_salt_is_hmac_sha256_of_a_fixed_context_keyed_by_the_token():
+    import hashlib
+    import hmac
+
+    expected = hmac.new(TOKEN.encode(), b"votebot-usage-summary-visitor-hash-v1", hashlib.sha256).hexdigest()
+    assert us.visitor_salt(settings(usage_summary_salt="")) == expected
+    assert expected != hashlib.sha256(TOKEN.encode()).hexdigest()
+
+
+def test_an_explicit_salt_is_used_as_before(env):
+    redis, holder = env
+    holder["s"] = settings(usage_summary_salt=SALT)
+    assert us.visitor_salt(holder["s"]) == SALT
+    assert _top_hashes()[0] == us.visitor_hash("a", SALT)
+    assert us.visitor_hash("a", SALT) != us.visitor_hash("a", us.visitor_salt(settings(usage_summary_salt="")))
+
+
+def test_rotating_the_token_changes_the_derived_hashes(env):
+    redis, holder = env
+    holder["s"] = settings(usage_summary_salt="")
+    before = _top_hashes()
+    redis.data.clear()
+    holder["s"] = settings(usage_summary_salt="", usage_summary_token="rotated-token-sentinel-9")
+    after = _top_hashes(token="rotated-token-sentinel-9")
+    assert before and after and set(before).isdisjoint(after)
+
+
+def test_no_token_means_the_route_is_off_even_with_a_salt(env):
+    redis, holder = env
+    holder["s"] = settings(usage_summary_token="", usage_summary_salt=SALT)
+    assert not us.usage_summary_active(holder["s"])
+    asyncio.run(record())
+    assert redis.writes == 0 and get(token="").status_code == 404
 
 
 # ---------- Redis trouble ----------
