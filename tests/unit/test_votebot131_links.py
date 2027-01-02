@@ -101,7 +101,7 @@ class TestPromptRule:
         "Otherwise give no link at all",
         "Never link the page the visitor is on",
         "Never give the same web address twice",
-        "A link to an outside source is fine once",
+        "Each outside source may be linked once",
         "When in doubt, leave the link out",
     )
 

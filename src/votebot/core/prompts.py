@@ -231,7 +231,7 @@ LINK_RULES = """Links in your answer (these override any other instruction about
 - Give a link only when it is a useful citation: a page that adds something the visitor does not already have, such as another bill, legislator or organization page, or an outside source. Otherwise give no link at all.
 - Never link the page the visitor is on (the page given in the page context). They are already there: name it in words.
 - Never give the same web address twice in one answer, and do not add a "Source:" or "Sources" line for an address already given.
-- A link to an outside source is fine once. When in doubt, leave the link out."""
+- Each outside source may be linked once. When in doubt, leave the link out."""
 
 # Human handoff detection prompt
 HUMAN_HANDOFF_PROMPT = """## Human Handoff
