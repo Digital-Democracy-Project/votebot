@@ -227,10 +227,11 @@ IMPORTANT: Always include source citations when your response contains informati
 """
 
 # Links in an answer (VOTEBOT-131): the chat opens a link in a new tab with an empty chat, and one page was linked three times
-LINK_RULES = """Links in your answer:
-- Give each web address once. Never repeat a link, and do not add a separate "Source:" or "Sources" line for an address already linked in the answer.
-- Never link to the page the visitor is on (the bill, legislator or organization page they are viewing). They are already there: name it in words.
-- A link is for a different page: another bill, legislator or organization page, or an outside source."""
+LINK_RULES = """Links in your answer (these override any other instruction about links above):
+- Give a link only when it is a useful citation: a page that adds something the visitor does not already have, such as another bill, legislator or organization page, or an outside source. Otherwise give no link at all.
+- Never link the page the visitor is on (the page given in the page context). They are already there: name it in words.
+- Never give the same web address twice in one answer, and do not add a "Source:" or "Sources" line for an address already given.
+- A link to an outside source is fine once. When in doubt, leave the link out."""
 
 # Human handoff detection prompt
 HUMAN_HANDOFF_PROMPT = """## Human Handoff

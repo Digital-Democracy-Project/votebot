@@ -93,11 +93,56 @@ class TestTheCurrentBillKeepsItsOutsideSource:
 
 
 class TestPromptRule:
+    """Ramon's rule (VOTEBOT-131, 2027-01-02): the model gives a useful citation link or none. Prompt only: no code
+    rewrites the model's text. Tests can show the rule is in every prompt; they cannot show the model obeys it."""
+
+    RULE_PHRASES = (
+        "Give a link only when it is a useful citation",
+        "Otherwise give no link at all",
+        "Never link the page the visitor is on",
+        "Never give the same web address twice",
+        "A link to an outside source is fine once",
+        "When in doubt, leave the link out",
+    )
+
     def test_the_link_rules_are_in_every_system_prompt(self):
         for page in ("bill", "legislator", "organization", "general"):
-            assert LINK_RULES in build_system_prompt(page)
-        assert "Never link to the page the visitor is on" in LINK_RULES
-        assert "Give each web address once" in LINK_RULES
+            for version_aware in (False, True):
+                prompt = build_system_prompt(page, version_aware=version_aware)
+                assert LINK_RULES in prompt
+                assert prompt.count("Links in your answer") == 1  # said once
+        for phrase in self.RULE_PHRASES:
+            assert phrase in LINK_RULES
+
+    def test_the_rule_comes_after_the_older_linking_instructions(self):
+        prompt = build_system_prompt("bill")
+        assert prompt.index("## Linking to Bills and Legislators") < prompt.index(LINK_RULES)
+
+    async def _sent_prompts(self, run):
+        from tests.unit.test_deterministic_citations import _agent
+
+        agent = _agent("An answer.", [])
+        sent = []
+        inner_stream, inner_complete = agent.llm.stream, agent.llm.complete
+
+        def stream(**kwargs):
+            sent.append(kwargs["system_prompt"])
+            return inner_stream(**kwargs)
+
+        async def complete(**kwargs):
+            sent.append(kwargs["system_prompt"])
+            return await inner_complete(**kwargs)
+
+        agent.llm.stream, agent.llm.complete = stream, complete
+        await run(agent, HR_PAGE)
+        return sent
+
+    async def test_both_agent_paths_send_the_rule_to_the_model(self):
+        from tests.unit.test_deterministic_citations import _non_streamed, _streamed
+
+        for run in (_streamed, _non_streamed):
+            sent = await self._sent_prompts(run)
+            assert sent and all(LINK_RULES in prompt for prompt in sent)
 
 
 class TestTheRecordedAnswerThroughBothAgentPaths:
